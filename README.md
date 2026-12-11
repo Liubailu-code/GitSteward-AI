@@ -72,6 +72,8 @@ flowchart LR
 ### 2. 安装依赖
 
 ```bash
+git clone https://github.com/Liubailu-code/GitSteward-AI.git
+cd GitSteward-AI
 cp .env.example .env
 
 python3 -m venv backend/.venv
