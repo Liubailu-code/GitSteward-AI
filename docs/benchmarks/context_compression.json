@@ -1,0 +1,644 @@
+{
+  "groups": 15,
+  "tokenizer": "cl100k_base",
+  "metrics": {
+    "full_context": {
+      "tokens": 276420,
+      "token_reduction": 0.0,
+      "needle_recall": 1,
+      "lcp_prefix_stability": 0.9992,
+      "api_tool_pairing_violation_rate": 0.0
+    },
+    "sliding_window": {
+      "tokens": 49095,
+      "token_reduction": 0.8224,
+      "needle_recall": 0,
+      "lcp_prefix_stability": 0.9954,
+      "api_tool_pairing_violation_rate": 0.2
+    },
+    "gitsteward_compression_mcp": {
+      "tokens": 87766,
+      "token_reduction": 0.6825,
+      "needle_recall": 1,
+      "lcp_prefix_stability": 0.9973,
+      "api_tool_pairing_violation_rate": 0.0
+    }
+  },
+  "rows": [
+    {
+      "turns": 25,
+      "modes": {
+        "full_context": {
+          "tokens": 14430,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.998960498960499,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5780,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973045822102425,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 26,
+      "modes": {
+        "full_context": {
+          "tokens": 15200,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9990131578947369,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3085,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9951377633711507,
+          "pairing_violations": 5
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 6083,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9974424552429667,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 27,
+      "modes": {
+        "full_context": {
+          "tokens": 15705,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9990448901623686,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5802,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973142345568488,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 28,
+      "modes": {
+        "full_context": {
+          "tokens": 16200,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9990740740740741,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5797,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973118279569892,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 29,
+      "modes": {
+        "full_context": {
+          "tokens": 16705,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9991020652499252,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5803,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973142345568488,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 30,
+      "modes": {
+        "full_context": {
+          "tokens": 17210,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9991284137129576,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5780,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973021582733813,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 31,
+      "modes": {
+        "full_context": {
+          "tokens": 17980,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9991657397107898,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3085,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9951377633711507,
+          "pairing_violations": 5
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 6075,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9974402730375427,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 32,
+      "modes": {
+        "full_context": {
+          "tokens": 18485,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9991885312415472,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5801,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973142345568488,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 33,
+      "modes": {
+        "full_context": {
+          "tokens": 18980,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9992096944151738,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5805,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973118279569892,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 34,
+      "modes": {
+        "full_context": {
+          "tokens": 19485,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9992301770592764,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5805,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973142345568488,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 35,
+      "modes": {
+        "full_context": {
+          "tokens": 19990,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9992496248124062,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5792,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973118279569892,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 36,
+      "modes": {
+        "full_context": {
+          "tokens": 20760,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9992774566473989,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3085,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9951377633711507,
+          "pairing_violations": 5
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 6068,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9974358974358974,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 37,
+      "modes": {
+        "full_context": {
+          "tokens": 21265,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9992946155654832,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5791,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973094170403587,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 38,
+      "modes": {
+        "full_context": {
+          "tokens": 21760,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9993106617647058,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5794,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973094170403587,
+          "pairing_violations": 0
+        }
+      }
+    },
+    {
+      "turns": 39,
+      "modes": {
+        "full_context": {
+          "tokens": 22265,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9993262968785088,
+          "pairing_violations": 0
+        },
+        "sliding_window": {
+          "tokens": 3320,
+          "needles": {
+            "decision": false,
+            "task": false,
+            "preference": false,
+            "path": false,
+            "error": false
+          },
+          "lcp_prefix_stability": 0.9954819277108434,
+          "pairing_violations": 0
+        },
+        "gitsteward_compression_mcp": {
+          "tokens": 5790,
+          "needles": {
+            "decision": true,
+            "task": true,
+            "preference": true,
+            "path": true,
+            "error": true
+          },
+          "lcp_prefix_stability": 0.9973094170403587,
+          "pairing_violations": 0
+        }
+      }
+    }
+  ]
+}

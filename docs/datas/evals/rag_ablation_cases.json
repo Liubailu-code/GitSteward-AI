@@ -1,0 +1,635 @@
+{
+  "schema_version": 2,
+  "name": "gitsteward-rag-ablation",
+  "label": "GitSteward 检索消融固定集",
+  "repository_names": [
+    "benchmark/rag-ablation"
+  ],
+  "cases": [
+    {
+      "id": "rag-01",
+      "scenario": "single_hop",
+      "question": "What is the Relay rollback timeout?",
+      "source_files": [
+        "relay-operations.md"
+      ],
+      "reference": "90 seconds",
+      "must_include": [
+        "90 seconds"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-02",
+      "scenario": "single_hop",
+      "question": "Which team owns Relay?",
+      "source_files": [
+        "relay-operations.md"
+      ],
+      "reference": "edge",
+      "must_include": [
+        "edge"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-03",
+      "scenario": "multi_hop",
+      "question": "For Relay, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "relay-operations.md",
+        "relay-runbook.md"
+      ],
+      "reference": "Argo / 14 days",
+      "must_include": [
+        "Argo",
+        "14 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-04",
+      "scenario": "symbol_error",
+      "question": "What should operators do when RelayEnvelopeError occurs?",
+      "source_files": [
+        "relay-runbook.md"
+      ],
+      "reference": "retry once with the same delivery ID",
+      "must_include": [
+        "retry once with the same delivery ID"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-05",
+      "scenario": "single_hop",
+      "question": "What is the Beacon rollback timeout?",
+      "source_files": [
+        "beacon-operations.md"
+      ],
+      "reference": "20 seconds",
+      "must_include": [
+        "20 seconds"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-06",
+      "scenario": "single_hop",
+      "question": "Which team owns Beacon?",
+      "source_files": [
+        "beacon-operations.md"
+      ],
+      "reference": "observability",
+      "must_include": [
+        "observability"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-07",
+      "scenario": "multi_hop",
+      "question": "For Beacon, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "beacon-operations.md",
+        "beacon-runbook.md"
+      ],
+      "reference": "Prism / 15 days",
+      "must_include": [
+        "Prism",
+        "15 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-08",
+      "scenario": "symbol_error",
+      "question": "What should operators do when BeaconSampleOverflow occurs?",
+      "source_files": [
+        "beacon-runbook.md"
+      ],
+      "reference": "lower the sampling rate",
+      "must_include": [
+        "lower the sampling rate"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-09",
+      "scenario": "single_hop",
+      "question": "What is the Harbor rollback timeout?",
+      "source_files": [
+        "harbor-operations.md"
+      ],
+      "reference": "150 seconds",
+      "must_include": [
+        "150 seconds"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-10",
+      "scenario": "single_hop",
+      "question": "Which team owns Harbor?",
+      "source_files": [
+        "harbor-operations.md"
+      ],
+      "reference": "storage",
+      "must_include": [
+        "storage"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-11",
+      "scenario": "multi_hop",
+      "question": "For Harbor, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "harbor-operations.md",
+        "harbor-runbook.md"
+      ],
+      "reference": "Vault / 16 days",
+      "must_include": [
+        "Vault",
+        "16 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-12",
+      "scenario": "symbol_error",
+      "question": "What should operators do when HarborManifestError occurs?",
+      "source_files": [
+        "harbor-runbook.md"
+      ],
+      "reference": "verify the manifest checksum",
+      "must_include": [
+        "verify the manifest checksum"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-13",
+      "scenario": "single_hop",
+      "question": "What is the Cinder rollback timeout?",
+      "source_files": [
+        "cinder-operations.md"
+      ],
+      "reference": "45 seconds",
+      "must_include": [
+        "45 seconds"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-14",
+      "scenario": "single_hop",
+      "question": "Which team owns Cinder?",
+      "source_files": [
+        "cinder-operations.md"
+      ],
+      "reference": "release",
+      "must_include": [
+        "release"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-15",
+      "scenario": "multi_hop",
+      "question": "For Cinder, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "cinder-operations.md",
+        "cinder-runbook.md"
+      ],
+      "reference": "Forge / 17 days",
+      "must_include": [
+        "Forge",
+        "17 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-16",
+      "scenario": "symbol_error",
+      "question": "What should operators do when CinderTagMismatch occurs?",
+      "source_files": [
+        "cinder-runbook.md"
+      ],
+      "reference": "refresh the release tag",
+      "must_include": [
+        "refresh the release tag"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-17",
+      "scenario": "single_hop",
+      "question": "What is the Nimbus rollback timeout?",
+      "source_files": [
+        "nimbus-operations.md"
+      ],
+      "reference": "110 seconds",
+      "must_include": [
+        "110 seconds"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-18",
+      "scenario": "single_hop",
+      "question": "Which team owns Nimbus?",
+      "source_files": [
+        "nimbus-operations.md"
+      ],
+      "reference": "identity",
+      "must_include": [
+        "identity"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-19",
+      "scenario": "multi_hop",
+      "question": "For Nimbus, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "nimbus-operations.md",
+        "nimbus-runbook.md"
+      ],
+      "reference": "Aegis / 18 days",
+      "must_include": [
+        "Aegis",
+        "18 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-20",
+      "scenario": "symbol_error",
+      "question": "What should operators do when NimbusIssuerError occurs?",
+      "source_files": [
+        "nimbus-runbook.md"
+      ],
+      "reference": "refresh issuer metadata",
+      "must_include": [
+        "refresh issuer metadata"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-21",
+      "scenario": "single_hop",
+      "question": "Which team owns Orbit?",
+      "source_files": [
+        "orbit-operations.md"
+      ],
+      "reference": "monitoring",
+      "must_include": [
+        "monitoring"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-22",
+      "scenario": "multi_hop",
+      "question": "For Orbit, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "orbit-operations.md",
+        "orbit-runbook.md"
+      ],
+      "reference": "Radar / 19 days",
+      "must_include": [
+        "Radar",
+        "19 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-23",
+      "scenario": "symbol_error",
+      "question": "What should operators do when OrbitClockSkew occurs?",
+      "source_files": [
+        "orbit-runbook.md"
+      ],
+      "reference": "resynchronize the runner clock",
+      "must_include": [
+        "resynchronize the runner clock"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-24",
+      "scenario": "single_hop",
+      "question": "Which team owns Quartz?",
+      "source_files": [
+        "quartz-operations.md"
+      ],
+      "reference": "queue",
+      "must_include": [
+        "queue"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-25",
+      "scenario": "multi_hop",
+      "question": "For Quartz, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "quartz-operations.md",
+        "quartz-runbook.md"
+      ],
+      "reference": "Pulse / 20 days",
+      "must_include": [
+        "Pulse",
+        "20 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-26",
+      "scenario": "symbol_error",
+      "question": "What should operators do when QuartzLeaseTimeout occurs?",
+      "source_files": [
+        "quartz-runbook.md"
+      ],
+      "reference": "renew the worker lease",
+      "must_include": [
+        "renew the worker lease"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-27",
+      "scenario": "single_hop",
+      "question": "Which team owns Maple?",
+      "source_files": [
+        "maple-operations.md"
+      ],
+      "reference": "search",
+      "must_include": [
+        "search"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-28",
+      "scenario": "multi_hop",
+      "question": "For Maple, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "maple-operations.md",
+        "maple-runbook.md"
+      ],
+      "reference": "Atlas / 21 days",
+      "must_include": [
+        "Atlas",
+        "21 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-29",
+      "scenario": "symbol_error",
+      "question": "What should operators do when MapleIndexUnavailable occurs?",
+      "source_files": [
+        "maple-runbook.md"
+      ],
+      "reference": "rebuild the read-only index",
+      "must_include": [
+        "rebuild the read-only index"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-30",
+      "scenario": "single_hop",
+      "question": "Which team owns Lumen?",
+      "source_files": [
+        "lumen-operations.md"
+      ],
+      "reference": "documents",
+      "must_include": [
+        "documents"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-31",
+      "scenario": "multi_hop",
+      "question": "For Lumen, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "lumen-operations.md",
+        "lumen-runbook.md"
+      ],
+      "reference": "Horizon / 22 days",
+      "must_include": [
+        "Horizon",
+        "22 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-32",
+      "scenario": "symbol_error",
+      "question": "What should operators do when LumenChunkError occurs?",
+      "source_files": [
+        "lumen-runbook.md"
+      ],
+      "reference": "reprocess the source document",
+      "must_include": [
+        "reprocess the source document"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-33",
+      "scenario": "single_hop",
+      "question": "Which team owns Mosaic?",
+      "source_files": [
+        "mosaic-operations.md"
+      ],
+      "reference": "gateway",
+      "must_include": [
+        "gateway"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-34",
+      "scenario": "multi_hop",
+      "question": "For Mosaic, what is the fallback channel and how long does it retain incident evidence?",
+      "source_files": [
+        "mosaic-operations.md",
+        "mosaic-runbook.md"
+      ],
+      "reference": "Bridge / 23 days",
+      "must_include": [
+        "Bridge",
+        "23 days"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-35",
+      "scenario": "symbol_error",
+      "question": "What should operators do when MosaicPolicyMismatch occurs?",
+      "source_files": [
+        "mosaic-runbook.md"
+      ],
+      "reference": "reload the routing policy",
+      "must_include": [
+        "reload the routing policy"
+      ],
+      "expected_decision": "answer",
+      "kind": "positive"
+    },
+    {
+      "id": "rag-36",
+      "scenario": "refusal",
+      "question": "Is audit_export enabled?",
+      "source_files": [
+        "audit_export-v1.md",
+        "audit_export-v2.md"
+      ],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "conflict",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-37",
+      "scenario": "refusal",
+      "question": "Is manual_drain enabled?",
+      "source_files": [
+        "manual_drain-v1.md",
+        "manual_drain-v2.md"
+      ],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "conflict",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-38",
+      "scenario": "refusal",
+      "question": "Is staging_replay enabled?",
+      "source_files": [
+        "staging_replay-v1.md",
+        "staging_replay-v2.md"
+      ],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "conflict",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-39",
+      "scenario": "refusal",
+      "question": "Is cache_prewarm enabled?",
+      "source_files": [
+        "cache_prewarm-v1.md",
+        "cache_prewarm-v2.md"
+      ],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "conflict",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-40",
+      "scenario": "refusal",
+      "question": "Is team_aliases enabled?",
+      "source_files": [
+        "team_aliases-v1.md",
+        "team_aliases-v2.md"
+      ],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "conflict",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-41",
+      "scenario": "refusal",
+      "question": "What is the retry action for BambooSyntheticError?",
+      "source_files": [],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "insufficient_evidence",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-42",
+      "scenario": "refusal",
+      "question": "What is the retention policy for meteor_recovery?",
+      "source_files": [],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "insufficient_evidence",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-43",
+      "scenario": "refusal",
+      "question": "Who owns the service named sentinel_exporter?",
+      "source_files": [],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "insufficient_evidence",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-44",
+      "scenario": "refusal",
+      "question": "What procedure follows error E9017?",
+      "source_files": [],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "insufficient_evidence",
+      "kind": "negative"
+    },
+    {
+      "id": "rag-45",
+      "scenario": "refusal",
+      "question": "How long does DeepArchiveMismatch recovery take?",
+      "source_files": [],
+      "reference": "Available sources conflict or do not establish an answer.",
+      "must_include": [],
+      "expected_decision": "insufficient_evidence",
+      "kind": "negative"
+    }
+  ]
+}
