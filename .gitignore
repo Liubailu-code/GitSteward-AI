@@ -51,6 +51,7 @@ Thumbs.db
 
 # Local notes, exports and benchmark outputs
 /课程内容/
+/docs/study_guide/
 /benchmarks-output/
 
 # Local IDE MCP configuration may include a bearer token.
