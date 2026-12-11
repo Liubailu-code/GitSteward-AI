@@ -11,7 +11,7 @@ from app.schemas.workflow import WorkflowClaim, WorkflowFinding, WorkflowObserva
 from app.services.agents.observer_agent import ObserverAgent
 from app.services.agents.planner_agent import PlannerAgent
 from app.services.agents.synthesis_agent import SynthesisAgent
-from app.services.agents.workflow_models import PLAN_PROMPT, REVIEW_PROMPT, SYNTHESIS_PROMPT, PlanProposal, request_workflow_model, task_evidence
+from app.services.agents.workflow_models import PLAN_PROMPT, SYNTHESIS_PROMPT, PlanProposal, request_workflow_model, task_evidence
 from app.services.agents.workflow_orchestrator import WorkflowOrchestrator
 from app.services.llm.client import LLMClient
 

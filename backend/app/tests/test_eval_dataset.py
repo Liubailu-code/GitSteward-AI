@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api.routes import evaluations, knowledge, repos
+from app.api.routes import auth, evaluations, knowledge, repos
 from app.core.config import settings
 from app.db.models import Base, Conversation, Document
 from app.db.session import get_db
@@ -25,6 +25,8 @@ spec.loader.exec_module(prepare)
 
 @pytest.fixture
 def dataset_api(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "demo_mode", True)
+    monkeypatch.setattr(settings, "app_env", "development")
     monkeypatch.setattr(settings, "milvus_enabled", False)
     monkeypatch.setattr(settings, "embedding_provider", "deterministic")
     monkeypatch.setattr(settings, "embedding_model", "deterministic-demo")
@@ -37,6 +39,7 @@ def dataset_api(tmp_path, monkeypatch):
     factory = sessionmaker(bind=engine, autoflush=False)
     monkeypatch.setattr(evaluations, "SessionLocal", factory)
     app = FastAPI()
+    app.include_router(auth.router, prefix="/api/auth")
     app.include_router(repos.router, prefix="/api/repos")
     app.include_router(knowledge.router, prefix="/api/repos")
     app.include_router(evaluations.router, prefix="/api/evals")
@@ -47,6 +50,8 @@ def dataset_api(tmp_path, monkeypatch):
 
     app.dependency_overrides[get_db] = database
     with TestClient(app) as client:
+        token = client.post("/api/auth/demo", json={"role": "owner"}).json()["access_token"]
+        client.headers["Authorization"] = f"Bearer {token}"
         yield client, factory
     engine.dispose()
 

@@ -1,13 +1,16 @@
 # GitSteward-AI
 
+[![CI](https://github.com/Liubailu-code/GitSteward-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/Liubailu-code/GitSteward-AI/actions/workflows/ci.yml)
+
 面向 GitHub 研发协作的全栈 AI Agent 工作台。GitSteward-AI 将仓库同步、Issue 分诊、Pull Request 审查、CI 排障、代码检索、RAG 知识库和安全操作草稿整合到一个可追踪的工作流中。
 
-> 项目当前处于持续开发阶段，适合本地学习、原型验证和受控环境试用。外部写操作默认先生成草稿，并等待人工确认。
+开发者可以生成外部操作草稿，由维护者或 Owner 审批。执行结果与审批人写入审计记录。
 
 ## 目录
 
 - [功能概览](#功能概览)
 - [系统架构](#系统架构)
+- [实测 Benchmark](#实测-benchmark)
 - [技术栈](#技术栈)
 - [快速开始](#快速开始)
 - [本地演示模式](#本地演示模式)
@@ -29,23 +32,15 @@
 
 ## 系统架构
 
-```mermaid
-flowchart LR
-    FE[Next.js 工作台] --> API[FastAPI API]
-    API --> DB[(PostgreSQL)]
-    API --> GH[GitHub REST API]
-    API --> V[(Milvus)]
-    API --> LLM[OpenAI 兼容模型 API]
-    API --> CHAT[ChatAgent]
-    CHAT --> TOOLS[受控工具集]
-    CHAT --> WF[WorkflowOrchestrator]
-    WF --> PLAN[Planner]
-    WF --> SPECIALISTS[Issue / PR / CI Agents]
-    WF --> OBS[Observer]
-    WF --> SYN[Synthesis]
-    TOOLS --> RAG[RAG 与记忆]
-    TOOLS --> CODE[工作区代码工具]
-```
+![GitSteward-AI 系统架构](docs/assets/architecture.png)
+
+## 实测 Benchmark
+
+| 评测 | 样本 | 本地结果 | 复现 |
+| --- | ---: | --- | --- |
+| RAG 消融 | 33 篇文档、45 题 | 四组 Recall@5 均为 100%，混合检索加重排和门控的拒答准确率为 100%，回答硬规则通过率为 77.78% | [RAG 消融](docs/benchmarks/rag_ablation.md) |
+| 长上下文压缩 | 15 组、75 个埋点 | Token 减少 68.25%，埋点召回 100%，LCP 99.73%，工具配对违例 0% | [上下文压缩](docs/benchmarks/context_compression.md) |
+| DAG 编排 | 5 次串并行配对、5 类写操作 | 约 2× 调度加速，Replan 恢复与草稿化均为 5/5 | [工作流](docs/benchmarks/workflow_eval.md) |
 
 ## 技术栈
 
@@ -94,12 +89,16 @@ backend/.venv/bin/python -m pip install -r backend/requirements-local-embedding.
 docker compose up -d postgres etcd minio milvus
 ```
 
-### 4. 启动后端
+### 4. 创建账户并启动后端
+
+在 `.env` 中设置独立的 `JWT_SECRET_KEY` 与 `TOKEN_ENCRYPTION_KEY`，每个至少 32 字节。在项目根目录运行以下命令。
 
 ```bash
-cd backend
-.venv/bin/python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+PYTHONPATH=backend backend/.venv/bin/python scripts/manage_user.py --email owner@example.com --name Owner --role owner
+backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
+
+账户工具和后端启动都会执行 Alembic 迁移。使用创建的邮箱和密码登录前端。
 
 ### 5. 启动前端
 
@@ -140,6 +139,10 @@ npm run dev
 ./scripts/start_rag.sh --use-configured-llm
 ```
 
+登录入口位于工作台顶部。演示环境可以在同一入口切换四种角色。
+
+![60 秒草稿审批演示，Developer 起草、Maintainer 审批、Owner 查看审计](docs/assets/demo-approval.gif)
+
 ## 配置说明
 
 所有运行时配置都通过 `.env` 管理。请从 [.env.example](.env.example) 复制，不要提交真实 `.env`。
@@ -155,7 +158,12 @@ npm run dev
 | `EMBEDDING_PROVIDER` | `qwen_local`、`openai_compatible` 或演示用 `deterministic` |
 | `EMBEDDING_DIMENSIONS` | 当前向量集合的维度契约 |
 | `AUTO_SYNC_ENABLED` | 是否启用进程内周期同步 |
-| `TOKEN_ENCRYPTION_KEY` | 仓库令牌加密密钥，生产环境必须替换 |
+| `TOKEN_ENCRYPTION_KEY` | 仓库令牌加密密钥 |
+| `JWT_SECRET_KEY` | 登录 Bearer Token 签名密钥 |
+| `DEMO_MODE` | 配合 `APP_ENV=development` 开启 Demo 角色登录 |
+| `GITHUB_WEBHOOK_SECRET` | GitHub HMAC 签名密钥 |
+| `TASK_QUEUE_MODE` / `REDIS_URL` | 后台任务队列与 Redis 连接 |
+| `MCP_HTTP_TOKEN` | Streamable HTTP Bearer Token |
 | `CORS_ORIGINS` | 允许访问后端的前端来源 |
 
 Embedding 模型、维度和 Milvus 集合属于同一向量空间。更换模型或维度后，请按知识库流程重新索引，避免新旧向量混用。
@@ -167,6 +175,7 @@ Embedding 模型、维度和 Milvus 集合属于同一向量空间。更换模�
 ```bash
 ./scripts/run-tests.sh
 npm --prefix frontend run build
+node frontend/scripts/test-chat-navigation.cjs
 ```
 
 当前测试覆盖仓库同步分页、并发控制、会话隔离、RAG 检索、上下文压缩、工作流编排、Agent 输出校验和评测流程。真实模型测试需要显式配置模型服务，不会默认调用付费 API。
@@ -202,6 +211,7 @@ docs/
 - [数据库结构](docs/architecture/database_schema.md)
 - [安全边界](docs/architecture/security.md)
 - [API 文档索引](docs/api/openapi.md)
+- [MCP 客户端接入](docs/examples/mcp_clients.md)
 - [RAG 固定评测说明](docs/datas/README.md)
 - [示例：员工手册 RAG](docs/examples/rag_employee_handbook.md)
 
@@ -211,11 +221,11 @@ docs/
 - 前端环境变量使用 `NEXT_PUBLIC_` 前缀后会进入浏览器构建产物，不能存放服务端密钥。
 - 工作区文件读取和代码搜索限制在仓库 checkout 内，并排除敏感配置、依赖目录和构建产物。
 - Issue 评论、PR 评论、标签修改、Issue 创建或关闭、报告发送等外部动作先生成草稿。
-- 生产部署请替换演示口令、限制 CORS 来源，并使用专用数据库和向量集合。
+- 账户角色适用于整个部署。生产部署应使用独立实例隔离不同组织，关闭 Demo 并限制 CORS 来源。
 
 ## 已知限制
 
-- 周期同步和评测任务运行在后端进程内，不是持久化任务队列。进程强制退出后需要检查遗留的 `queued/running` 状态。
+- 默认后台队列为 InProcess。Redis + ARQ 模式可恢复 Worker 退出后留在 Redis 的任务，并回收没有队列记录的超时状态。
 - SQLite 仅适合本地演示和测试，生产环境应使用 PostgreSQL。
-- 当前代码图谱使用轻量解析和启发式关系，不能替代完整编译器调用图。
+- Tree-sitter 调用图覆盖可静态定位的 Python、TypeScript 及 JavaScript 符号。动态派发、运行时注入与未解析的导入可能缺少调用边。
 - RAG 召回结果是候选证据，涉及实时状态和当前源码时仍需回到结构化 API 或工作区文件核验。

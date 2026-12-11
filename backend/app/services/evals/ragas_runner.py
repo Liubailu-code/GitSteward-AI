@@ -118,6 +118,33 @@ class SemanticScorer(Protocol):
     ) -> tuple[dict[str, float], dict[str, str]]: ...
 
 
+RAG_QA_METRICS = {"context_precision", "context_recall", "faithfulness", "answer_relevancy"}
+
+
+async def score_retrieved_context_ids(expected: list[str], retrieved: list[str]) -> dict[str, float]:
+    """Compute the native RAGAS source-ID metrics without a model."""
+    if not expected:
+        return {}
+    _ensure_ragas_compatibility()
+    from ragas.dataset_schema import SingleTurnSample
+    from ragas.metrics import IDBasedContextPrecision, IDBasedContextRecall
+
+    sample = SingleTurnSample(reference_context_ids=expected, retrieved_context_ids=retrieved)
+    return {
+        "id_based_context_precision": float(await IDBasedContextPrecision().single_turn_ascore(sample)) if retrieved else 0.0,
+        "id_based_context_recall": float(await IDBasedContextRecall().single_turn_ascore(sample)),
+    }
+
+
+async def score_rag_answer(
+    scorer: SemanticScorer, case: RagEvalCase, answer: str, contexts: list[str],
+) -> tuple[dict[str, float], dict[str, str]]:
+    return await scorer.score(
+        user_input=case.question, response=answer, reference=case.reference, retrieved_contexts=contexts,
+        tool_calls=[], tool_observations=[], expected_tool_calls=[], metric_names=RAG_QA_METRICS,
+    )
+
+
 ProgressCallback = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 
@@ -306,7 +333,8 @@ class RagasCollectionsScorer:
         metric_names: set[str] | None = None,
     ) -> tuple[dict[str, float], dict[str, str]]:
         messages = self._messages(user_input, response, tool_calls, tool_observations)
-        wants = lambda name: metric_names is None or name in metric_names
+        def wants(name):
+            return metric_names is None or name in metric_names
         calls: dict[str, Any] = {}
         if wants("context_precision"):
             calls["context_precision"] = self.metrics["context_precision"].ascore(

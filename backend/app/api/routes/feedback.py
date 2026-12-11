@@ -7,11 +7,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.db.models import AgentRun, ChatFeedback, ChatMessage, ChatSession, Conversation, Repository
+from app.db.models import User, AgentRun, ChatFeedback, ChatMessage, ChatSession, Conversation, Repository
 from app.db.session import get_db
 from app.schemas.feedback import ChatFeedbackCreate, ChatFeedbackResponse, ChatFeedbackReview
 from app.services.feedback_notifications import send_negative_feedback_notification
-from app.services.permissions import ensure_demo_user
+from app.services.permissions import require_permission
 
 router = APIRouter()
 
@@ -60,6 +60,7 @@ def _serialize_message(message: ChatMessage | None) -> dict[str, Any] | None:
 async def feedback_metrics(
     repo_id: uuid.UUID = Query(...),
     db: Session = Depends(get_db),
+    _user=Depends(require_permission("repo:read")),
 ) -> dict[str, Any]:
     rows = db.query(ChatFeedback).filter(ChatFeedback.repo_id == repo_id).all()
     assistant_messages = db.query(ChatMessage).filter(ChatMessage.repo_id == repo_id, ChatMessage.role == "assistant").count()
@@ -86,7 +87,7 @@ async def feedback_metrics(
 
 
 @router.get("/trace/{run_id}")
-async def feedback_trace(run_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
+async def feedback_trace(run_id: uuid.UUID, db: Session = Depends(get_db), _user=Depends(require_permission("repo:read"))) -> dict[str, Any]:
     run = db.get(AgentRun, run_id)
     feedback = db.query(ChatFeedback).filter(ChatFeedback.run_id == run_id).one_or_none()
     if run is None and feedback is None:
@@ -154,6 +155,7 @@ async def list_feedback(
     conversation_id: uuid.UUID | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=500),
     db: Session = Depends(get_db),
+    _user=Depends(require_permission("repo:read")),
 ) -> list[ChatFeedback]:
     query = db.query(ChatFeedback).filter(ChatFeedback.repo_id == repo_id)
     if conversation_id:
@@ -162,7 +164,7 @@ async def list_feedback(
 
 
 @router.post("", response_model=ChatFeedbackResponse)
-async def create_feedback(payload: ChatFeedbackCreate, db: Session = Depends(get_db)) -> ChatFeedback:
+async def create_feedback(payload: ChatFeedbackCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("agent:run"))) -> ChatFeedback:
     repo = db.get(Repository, payload.repo_id)
     conversation = db.get(Conversation, payload.conversation_id)
     if repo is None or conversation is None or conversation.repo_id != repo.id:
@@ -170,7 +172,7 @@ async def create_feedback(payload: ChatFeedbackCreate, db: Session = Depends(get
     message = _message_or_404(db, payload)
     run_id = _run_id_from_message(message)
     run = db.get(AgentRun, run_id) if run_id else None
-    reporter = ensure_demo_user(db)
+    reporter = user
 
     feedback = db.query(ChatFeedback).filter(ChatFeedback.assistant_message_id == message.id).one_or_none()
     notify = payload.rating == "unhelpful" and (feedback is None or feedback.rating != "unhelpful" or feedback.notified_at is None)
@@ -229,6 +231,7 @@ async def review_feedback(
     feedback_id: uuid.UUID,
     payload: ChatFeedbackReview,
     db: Session = Depends(get_db),
+    _user=Depends(require_permission("settings:manage")),
 ) -> ChatFeedback:
     feedback = db.get(ChatFeedback, feedback_id)
     if feedback is None:

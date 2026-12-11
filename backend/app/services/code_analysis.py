@@ -2,14 +2,11 @@
 
 """Repository checkout synchronization and code-graph analysis."""
 
-import asyncio
 import logging
 import os
 import shutil
 import subprocess
-import threading
 import uuid
-import re
 from pathlib import Path
 from urllib.parse import quote, urlparse, urlunparse
 
@@ -20,6 +17,8 @@ from app.core.config import settings
 from app.core.security import decrypt_token
 from app.db.models import CodeRelation, CodeSymbol, Document, Repository
 from app.db.session import SessionLocal
+from app.services.code_ast import GRAMMARS, module_name, parse_source, resolve_module
+from app.services.repository_mutex import repository_mutex
 
 logger = logging.getLogger(__name__)
 
@@ -91,15 +90,6 @@ TEXT_FILENAMES = {
     "requirements.txt",
     "pyproject.toml",
 }
-
-PY_SYMBOL_RE = re.compile(r"^\s*(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
-TS_SYMBOL_RE = re.compile(
-    r"^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)",
-    re.MULTILINE,
-)
-CALL_RE = re.compile(r"\b([A-Za-z_][$A-Za-z0-9_]*)\s*\(")
-IMPORT_RE = re.compile(r"^\s*(?:from\s+([\w.\/-]+)\s+import|import\s+([\w.\/-]+)|import\s+.*?\s+from\s+['\"]([^'\"]+)['\"])", re.MULTILINE)
-
 
 def _checkout_root() -> Path:
     root = Path(settings.repo_checkout_dir)
@@ -251,41 +241,6 @@ def _git_text(args: list[str], cwd: Path) -> str | None:
         return None
 
 
-def _line_for_offset(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
-
-
-def _symbol_matches(path: Path, text: str) -> list[dict[str, object]]:
-    language = _language_for(path)
-    matches = []
-    if path.suffix.lower() == ".py":
-        for match in PY_SYMBOL_RE.finditer(text):
-            matches.append({"name": match.group(2), "kind": match.group(1), "language": language, "start_line": _line_for_offset(text, match.start())})
-    elif path.suffix.lower() in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}:
-        for match in TS_SYMBOL_RE.finditer(text):
-            declaration = match.group(0)
-            kind = "class" if "class " in declaration else "interface" if "interface " in declaration else "type" if "type " in declaration else "function"
-            matches.append({"name": match.group(1), "kind": kind, "language": language, "start_line": _line_for_offset(text, match.start())})
-    return matches
-
-
-
-
-
-_CODE_GRAPH_LOCKS: dict[str, threading.Lock] = {}
-_CODE_GRAPH_LOCKS_GUARD = threading.Lock()
-
-
-def _code_graph_lock(repo_id: uuid.UUID) -> threading.Lock:
-    key = str(repo_id)
-    with _CODE_GRAPH_LOCKS_GUARD:
-        lock = _CODE_GRAPH_LOCKS.get(key)
-        if lock is None:
-            lock = threading.Lock()
-            _CODE_GRAPH_LOCKS[key] = lock
-        return lock
-
-
 def _sync_code_graph(
     db: Session,
     repo: Repository,
@@ -297,7 +252,7 @@ def _sync_code_graph(
     pr_number: int | None = None,
     max_files: int = 500,
 ) -> int:
-    with _code_graph_lock(repo.id):
+    with repository_mutex("graph", repo.id):
         return _sync_code_graph_unlocked(
             db,
             repo,
@@ -327,6 +282,13 @@ def _sync_code_graph_unlocked(
         CodeSymbol.pr_id == pr_id,
         CodeSymbol.pr_number == pr_number,
     )
+    if pr_id and commit_sha:
+        cached = db.query(CodeSymbol).filter(
+            *symbol_filter, CodeSymbol.commit_sha == commit_sha,
+            CodeSymbol.meta["parser"].as_string() == "tree-sitter-v1",
+        ).count()
+        if cached:
+            return cached
     old_symbol_ids = [row.id for row in db.query(CodeSymbol.id).filter(*symbol_filter).all()]
     db.query(CodeRelation).filter(
         CodeRelation.repo_id == repo.id,
@@ -342,98 +304,69 @@ def _sync_code_graph_unlocked(
             )
         ).delete(synchronize_session=False)
     db.query(CodeSymbol).filter(*symbol_filter).delete(synchronize_session=False)
-    symbol_rows: list[CodeSymbol] = []
-    files_seen = 0
-
+    symbol_rows: dict[str, CodeSymbol] = {}
+    parsed_files = {}
     for path in checkout_path.rglob("*"):
-        if files_seen >= max_files:
+        if len(parsed_files) >= max_files:
             break
-        if not path.is_file():
+        relative = path.relative_to(checkout_path)
+        if path.suffix.lower() not in GRAMMARS or any(part in SKIP_DIRS for part in relative.parts):
             continue
-        if any(part in SKIP_DIRS for part in path.relative_to(checkout_path).parts):
-            continue
-        if not _is_text_candidate(path):
+        if path.is_symlink() or not path.is_file():
             continue
         text = _read_text(path, max_bytes=180_000)
         if not text:
             continue
-        symbols = _symbol_matches(path, text)
-        if not symbols:
-            continue
-        relative_path = path.relative_to(checkout_path).as_posix()
-        files_seen += 1
-
-        for item in symbols:
+        relative_path = relative.as_posix()
+        parsed = parse_source(relative_path, text)
+        parsed_files[relative_path] = parsed
+        for item in parsed.symbols:
+            qualified = item["qualified_name"]
             row = CodeSymbol(
-                repo_id=repo.id,
-                path=relative_path,
-                name=str(item["name"]),
-                kind=str(item["kind"]),
-                language=str(item["language"]),
-                start_line=int(item["start_line"]),
-                end_line=None,
-                branch=branch,
-                commit_sha=commit_sha,
-                pr_id=pr_id,
-                pr_number=pr_number,
-                meta={},
+                repo_id=repo.id, path=relative_path, name=item["name"],
+                kind=item["kind"], language=_language_for(path),
+                start_line=item["start_line"], end_line=item["end_line"],
+                branch=branch, commit_sha=commit_sha, pr_id=pr_id, pr_number=pr_number,
+                meta={"qualified_name": qualified, "parser": "tree-sitter-v1"},
             )
             db.add(row)
-            symbol_rows.append(row)
+            symbol_rows[qualified] = row
     db.flush()
-    by_name = {row.name: row for row in symbol_rows}
 
-    for path in checkout_path.rglob("*"):
-        if not path.is_file() or any(part in SKIP_DIRS for part in path.relative_to(checkout_path).parts) or not _is_text_candidate(path):
-            continue
-        text = _read_text(path, max_bytes=180_000)
-        if not text:
-            continue
-        relative_path = path.relative_to(checkout_path).as_posix()
-        import_targets = [next((part for part in match.groups() if part), "") for match in IMPORT_RE.finditer(text)]
-
-        for target in [item for item in import_targets if item]:
-            db.add(
-                CodeRelation(
-                    repo_id=repo.id,
-                    source_name=relative_path,
-                    target_name=target,
-                    relation_type="imports",
-                    path=relative_path,
-                    branch=branch,
-                    pr_id=pr_id,
-                    pr_number=pr_number,
-                    meta={},
-                )
-            )
-        local_symbols = [row for row in symbol_rows if row.path == relative_path]
-        source = local_symbols[0] if local_symbols else None
-        seen_calls: set[str] = set()
-
-        for match in CALL_RE.finditer(text):
-            target_name = match.group(1)
-            if target_name in seen_calls or target_name in {"if", "for", "while", "return", "print", "len", "str", "int"}:
+    for path, parsed in parsed_files.items():
+        module = module_name(path)
+        aliases = {}
+        for alias, imported, target in parsed.imports:
+            resolved = resolve_module(path, imported)
+            aliases[alias] = ".".join(filter(None, (resolved, target)))
+            db.add(CodeRelation(
+                repo_id=repo.id, source_name=path, target_name=resolved, relation_type="imports",
+                path=path, branch=branch, pr_id=pr_id, pr_number=pr_number, meta={},
+            ))
+        seen = set()
+        for owner, call, line in parsed.calls:
+            root, _, suffix = call.partition(".")
+            prefix = owner.rsplit(".", 1)[0] if owner else module
+            if root in {"self", "this"} and suffix:
+                possible = [f"{prefix}.{suffix}"]
+            elif root in aliases:
+                possible = [".".join(filter(None, (aliases[root], suffix)))]
+            else:
+                scopes = prefix.split(".")
+                possible = [".".join((*scopes[:size], call)) for size in range(len(scopes), 0, -1)]
+            target_name = next((name for name in possible if name in symbol_rows), possible[0] if root in aliases else call)
+            key = (owner, target_name)
+            if key in seen:
                 continue
-            seen_calls.add(target_name)
-            target = by_name.get(target_name)
-            db.add(
-                CodeRelation(
-                    repo_id=repo.id,
-                    source_symbol_id=source.id if source else None,
-                    target_symbol_id=target.id if target else None,
-                    source_name=source.name if source else relative_path,
-                    target_name=target_name,
-                    relation_type="calls",
-                    path=relative_path,
-                    branch=branch,
-                    pr_id=pr_id,
-                    pr_number=pr_number,
-                    meta={"line": _line_for_offset(text, match.start())},
-                )
-            )
+            seen.add(key)
+            source, target = symbol_rows.get(owner), symbol_rows.get(target_name)
+            db.add(CodeRelation(
+                repo_id=repo.id, source_symbol_id=source.id if source else None,
+                target_symbol_id=target.id if target else None, source_name=owner or module,
+                target_name=target_name, relation_type="calls", path=path, branch=branch,
+                pr_id=pr_id, pr_number=pr_number, meta={"line": line, "commit_sha": commit_sha},
+            ))
     return len(symbol_rows)
-
-
 
 
 
@@ -444,23 +377,23 @@ def purge_legacy_code_documents(db: Session, repo_id: uuid.UUID | None = None) -
     return query.delete(synchronize_session=False)
 
 
+def _sync_checkout_graph(db: Session, repo: Repository) -> int:
+    with repository_mutex("checkout", repo.id):
+        token = decrypt_token(repo.github_token_encrypted, settings.token_encryption_key) if repo.github_token_encrypted else None
+        checkout_path = _sync_checkout(repo, token)
+        branch = repo.default_branch or _git_text(["branch", "--show-current"], checkout_path) or "main"
+        commit_sha = _git_text(["rev-parse", "HEAD"], checkout_path)
+        symbol_count = _sync_code_graph(db, repo, checkout_path, branch=branch, commit_sha=commit_sha)
+        purge_legacy_code_documents(db, repo.id)
+        repo.clone_url = repo.clone_url or _clone_url(repo)
+        db.commit()
+        return symbol_count
+
+
 async def sync_repository_code_analysis(db: Session, repo: Repository) -> int:
-    token = decrypt_token(repo.github_token_encrypted, settings.token_encryption_key) if repo.github_token_encrypted else None
-    checkout_path = await asyncio.to_thread(_sync_checkout, repo, token)
-    branch = repo.default_branch or _git_text(["branch", "--show-current"], checkout_path) or "main"
-    commit_sha = _git_text(["rev-parse", "HEAD"], checkout_path)
-    symbol_count = await asyncio.to_thread(
-        _sync_code_graph,
-        db,
-        repo,
-        checkout_path,
-        branch=branch,
-        commit_sha=commit_sha,
-    )
-    purge_legacy_code_documents(db, repo.id)
-    repo.clone_url = repo.clone_url or _clone_url(repo)
-    db.commit()
-    return symbol_count
+    from app.db.concurrency import run_blocking
+
+    return await run_blocking(_sync_checkout_graph, db, repo)
 
 
 async def sync_repository_code_analysis_by_id(repo_id: uuid.UUID) -> int | None:

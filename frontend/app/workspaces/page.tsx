@@ -2,6 +2,7 @@
 
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Check, Copy, FileBarChart2, Layers, Plus } from "lucide-react";
 
 import { apiGet, apiPost } from "@/lib/api";
@@ -24,6 +25,7 @@ type MultiRepoReport = {
   report_markdown: string;
   metrics: Record<string, number>;
   repo_summaries: Array<Record<string, unknown>>;
+  draft_id?: string | null;
 };
 
 function toDateInput(date: Date) {
@@ -44,6 +46,7 @@ export default function WorkspacesPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [startDate, setStartDate] = useState(toDateInput(start));
   const [endDate, setEndDate] = useState(toDateInput(today));
+  const [createSendDraft, setCreateSendDraft] = useState(false);
   const [report, setReport] = useState<MultiRepoReport | null>(null);
   const [viewMode, setViewMode] = useState<"preview" | "raw">("preview");
   const [copied, setCopied] = useState(false);
@@ -82,7 +85,8 @@ export default function WorkspacesPage() {
         workspace_id: workspaceId || undefined,
         repo_ids: workspaceId ? [] : selectedRepos,
         start_date: startDate,
-        end_date: endDate
+        end_date: endDate,
+        create_send_draft: createSendDraft
       });
       setReport(data);
     } finally {
@@ -176,7 +180,11 @@ export default function WorkspacesPage() {
                   <Input className="mt-1.5" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
                 </label>
               </div>
-              <Button variant="glow" disabled={loading || (!workspaceId && selectedRepos.length === 0)} onClick={generateReport}>
+              <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked={createSendDraft} onChange={(event) => setCreateSendDraft(event.target.checked)} />
+                  同时生成待审批的发送草稿
+                </label>
+                <Button variant="glow" disabled={loading || (!workspaceId && selectedRepos.length === 0)} onClick={generateReport}>
                 <FileBarChart2 className="h-4 w-4" />
                 {loading ? "生成中..." : "生成多仓库周报"}
               </Button>
@@ -251,6 +259,11 @@ export default function WorkspacesPage() {
                 </div>
               )}
             </div>
+            {report?.draft_id && (
+              <Link className="mb-3 inline-block text-sm text-primary underline" href="/action-drafts">
+                查看待审批的发送草稿
+              </Link>
+            )}
             {report ? (
               viewMode === "preview" ? (
                 <div className="max-h-[620px] overflow-y-auto rounded-xl border border-border bg-background/70 p-5 text-sm leading-7">

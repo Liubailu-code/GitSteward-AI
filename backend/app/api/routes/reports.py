@@ -1,6 +1,6 @@
 
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -10,6 +10,9 @@ from app.db.session import get_db
 from app.schemas.reports import WeeklyReportRequest, WeeklyReportResponse
 from app.services.agents.report_agent import ReportAgent
 from app.services.rag.vector_store import add_document
+from app.services.repository_health import repository_health_snapshot
+
+from app.services.permissions import require_permission
 
 router = APIRouter()
 
@@ -42,7 +45,7 @@ def _pr_in_range(pr: PullRequest, start_at: datetime, end_at: datetime) -> bool:
     return any(_in_range(value, start_at, end_at) for value in [pr.created_at, pr.updated_at, pr.merged_at])
 
 
-@router.post("/weekly", response_model=WeeklyReportResponse)
+@router.post("/weekly", response_model=WeeklyReportResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def weekly_report(payload: WeeklyReportRequest, db: Session = Depends(get_db)) -> dict:
     repo = db.get(Repository, payload.repo_id)
     if repo is None:
@@ -107,13 +110,23 @@ async def weekly_report(payload: WeeklyReportRequest, db: Session = Depends(get_
     return result
 
 
-@router.post("/repo-health")
+@router.post("/repo-health", dependencies=[Depends(require_permission("repo:read"))])
 async def repo_health(payload: WeeklyReportRequest, db: Session = Depends(get_db)) -> dict:
-    open_issues = db.query(Issue).filter(Issue.repo_id == payload.repo_id, Issue.state == "open").count()
-    open_prs = db.query(PullRequest).filter(PullRequest.repo_id == payload.repo_id, PullRequest.state == "open").count()
-    failed_ci = db.query(WorkflowRun).filter(WorkflowRun.repo_id == payload.repo_id, WorkflowRun.conclusion == "failure").count()
-    return {
-        "summary": "仓库健康度以 demo 指标估算，建议结合近期失败 CI 和高风险 PR 判断。",
-        "metrics": {"open_issues": open_issues, "open_prs": open_prs, "failed_ci_runs": failed_ci, "merged_prs_7d": 0},
-        "risks": ["存在失败 CI，需要排查"] if failed_ci else [],
+    repo = db.get(Repository, payload.repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail="未找到仓库")
+    issues = db.query(Issue).filter_by(repo_id=repo.id).all()
+    prs = db.query(PullRequest).filter_by(repo_id=repo.id).all()
+    runs = db.query(WorkflowRun).filter_by(repo_id=repo.id).all()
+    start, end = _range_bounds(payload.start_date, payload.end_date)
+    result = repository_health_snapshot(repo, issues, prs, runs)
+    result["metrics"] = {
+        "open_issues": sum(item.state == "open" for item in issues),
+        "open_prs": sum(item.state == "open" for item in prs),
+        "failed_ci_runs": sum(item.conclusion == "failure" and _in_range(item.created_at, start, end) for item in runs),
+        "merged_prs": sum(_in_range(item.merged_at, start, end) for item in prs),
+        "merged_prs_7d": sum(_in_range(item.merged_at, end - timedelta(days=7), end) for item in prs),
     }
+    result["risks"] = ["存在失败 CI，需要排查"] if result["metrics"]["failed_ci_runs"] else []
+    result["summary"] = result["message"]
+    return result

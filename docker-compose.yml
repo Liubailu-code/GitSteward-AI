@@ -26,7 +26,10 @@ services:
     container_name: gitsteward-ai-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - gitsteward_redis_data:/data
     profiles:
       - optional
 
@@ -74,6 +77,7 @@ services:
 
 
 volumes:
+  gitsteward_redis_data:
   devflow_postgres_data:
   devflow_etcd_data:
   devflow_minio_data:

@@ -4,14 +4,37 @@
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 
+const SESSION_KEY = "gitsteward.access-token";
+
+export function getAccessToken() {
+  return typeof window === "undefined" ? null : window.sessionStorage.getItem(SESSION_KEY);
+}
+
+export function setAccessToken(token: string | null) {
+  if (token) window.sessionStorage.setItem(SESSION_KEY, token);
+  else window.sessionStorage.removeItem(SESSION_KEY);
+}
+
+async function apiFetch(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  const token = getAccessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  if (response.status === 401 && token && !path.startsWith("/api/auth/login")) {
+    setAccessToken(null);
+    window.dispatchEvent(new Event("gitsteward:session-expired"));
+  }
+  return response;
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store" });
+  const response = await apiFetch(path, { cache: "no-store" });
   if (!response.ok) await throwApiError(response);
   return response.json();
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
@@ -21,7 +44,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
@@ -32,7 +55,7 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
 
 
 export async function apiUpload<T>(path: string, body: FormData): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     method: "POST",
     body
   });
@@ -51,7 +74,7 @@ export async function apiPostStream(
   onEvent: (event: string, data: unknown) => void,
   options: { signal?: AbortSignal } = {}
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -95,7 +118,7 @@ export async function apiPostStream(
 }
 
 export async function apiDelete<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { method: "DELETE" });
+  const response = await apiFetch(path, { method: "DELETE" });
   if (!response.ok) await throwApiError(response);
   return response.json();
 }

@@ -11,17 +11,19 @@ import uuid
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
-from sqlalchemy import create_engine, event, select, text, update
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import create_engine, event, text, update
+from sqlalchemy.orm import sessionmaker
 
 from app.api.routes import chat, evaluations, repos
 from app.core.config import settings
 from app.db.concurrency import run_blocking
 from app.db.models import (
+    User,
     Base, Conversation, Document, EvalRun, EvidenceItem, Issue, KnowledgeBaseConfig,
     PRFile, PRReviewComment, PullRequest, RecallEvent, Repository,
 )
 from app.db.session import get_db
+from app.services.permissions import current_user
 from app.schemas.chat import ChatRequest
 from app.schemas.repos import RepoSyncRequest
 from app.services import repos_sync
@@ -121,7 +123,9 @@ async def test_eval_and_normal_chat_complete_without_mutating_shared_evidence(da
     monkeypatch.setattr(chat.SessionSealer, "seal", seal)
     async def no_production_mcp(*_args, **_kwargs):
         raise AssertionError("Evaluation must not open the production MCP database")
-    monkeypatch.setattr(chat.StdioMcpClient, "call_tool", no_production_mcp)
+    from app.services.mcp_client import StdioMcpClient
+
+    monkeypatch.setattr(StdioMcpClient, "call_tool", no_production_mcp)
     with factory() as source, factory() as normal:
         task = asyncio.create_task(_run_chatagent_case(source, source.get(Repository, repo_id), RagEvalCase(question="Retry policy?", reference="idempotency", expected_source_ids=[]), limit=5, agent_factory=WaitingAgent))
         try:
@@ -258,6 +262,7 @@ async def test_manual_refresh_conflicts_with_scheduled_sync_without_blocking_hea
             yield db
 
     app.dependency_overrides[get_db] = get_test_db
+    app.dependency_overrides[current_user] = lambda: User(role="maintainer")
 
     @app.get("/health")
     async def health():

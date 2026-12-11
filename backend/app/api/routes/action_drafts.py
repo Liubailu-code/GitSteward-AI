@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -12,7 +13,7 @@ from app.db.models import ActionDraft, AuditLog, Issue, PullRequest, Repository,
 from app.db.session import get_db
 from app.schemas.action_drafts import ActionDraftConfirmResponse, ActionDraftCreateRequest, ActionDraftResponse, AuditLogResponse
 from app.services.github.client import GitHubClient
-from app.services.permissions import require_permission, write_audit_log
+from app.services.permissions import has_permission, require_permission, write_audit_log
 
 router = APIRouter()
 
@@ -165,7 +166,13 @@ async def cancel_action_draft(
         raise HTTPException(status_code=404, detail="未找到安全草稿")
     if draft.status != "pending_confirmation":
         raise HTTPException(status_code=400, detail="只有待确认草稿可以取消")
-    draft.status = "cancelled"
+    if draft.created_by is not None and draft.created_by != user.id and not has_permission(user, "draft:approve"):
+        raise HTTPException(status_code=403, detail="只有草稿创建人或审批人可以取消")
+    cancelled = db.execute(update(ActionDraft).where(
+        ActionDraft.id == draft_id, ActionDraft.status == "pending_confirmation",
+    ).values(status="cancelled"))
+    if cancelled.rowcount != 1:
+        raise HTTPException(status_code=409, detail="草稿已由其他请求处理")
     write_audit_log(db, user=user, repo_id=draft.repo_id, action="action_draft.cancel", target_type=draft.target_type, target_id=str(draft.id))
     db.commit()
     db.refresh(draft)
@@ -191,6 +198,12 @@ async def confirm_action_draft(
     repo = db.get(Repository, draft.repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail="未找到仓库")
+    claimed = db.execute(update(ActionDraft).where(
+        ActionDraft.id == draft_id, ActionDraft.status == "pending_confirmation",
+    ).values(status="executing", confirmed_by=user.id))
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=409, detail="草稿已由其他请求处理")
+    db.commit()
     try:
         result = await _execute_github_draft(db, draft, repo)
 

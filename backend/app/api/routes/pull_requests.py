@@ -7,10 +7,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload
 
-from app.db.models import AnalysisResult, CodeRelation, CodeSymbol, Conversation, Document, PullRequest, Repository, WorkflowRun
+from app.db.models import AnalysisResult, Conversation, Document, PullRequest, Repository, WorkflowRun
 from app.db.session import get_db
 from app.schemas.pull_requests import PRAnalysisResponse, PullRequestResponse
 from app.services.agents.pr_review_agent import PRReviewAgent
@@ -18,6 +17,9 @@ from app.services.chat_memory import ContextAssembler
 from app.services.code_search import search_repository_code
 from app.services.rag.retrieval import search_similar_documents
 from app.services.worktree_manager import cleanup_pr_snapshots, prepare_pr_worktree
+
+from app.services.permissions import require_permission
+from app.services.pr_impact import pull_request_impact
 
 router = APIRouter()
 
@@ -272,58 +274,13 @@ def _prepare_pr_snapshot_context(db: Session, pr: PullRequest, enabled: bool) ->
     return prepare_pr_worktree(db, repo, pr)
 
 
-def _pr_code_graph_impact(db: Session, pr: PullRequest) -> dict:
-    changed_paths = list(dict.fromkeys(file.filename for file in pr.files if file.filename))
-    symbol_query = db.query(CodeSymbol).filter(CodeSymbol.repo_id == pr.repo_id, CodeSymbol.pr_id == pr.id)
-    if changed_paths:
-        symbol_query = symbol_query.filter(CodeSymbol.path.in_(changed_paths))
-    symbols = symbol_query.order_by(CodeSymbol.path.asc(), CodeSymbol.start_line.asc()).limit(30).all()
-    symbol_names = [symbol.name for symbol in symbols]
-    relation_query = db.query(CodeRelation).filter(CodeRelation.repo_id == pr.repo_id, CodeRelation.pr_id == pr.id)
-    relation_filters = []
-    if changed_paths:
-        relation_filters.append(CodeRelation.path.in_(changed_paths))
-    if symbol_names:
-        relation_filters.extend([CodeRelation.source_name.in_(symbol_names), CodeRelation.target_name.in_(symbol_names)])
-    if relation_filters:
-        relation_query = relation_query.filter(or_(*relation_filters))
-    relations = relation_query.limit(60).all()
-    return {
-        "changed_paths": changed_paths[:30],
-        "symbols": [
-            {
-                "name": symbol.name,
-                "kind": symbol.kind,
-                "path": symbol.path,
-                "start_line": symbol.start_line,
-                "branch": symbol.branch,
-                "commit_sha": symbol.commit_sha,
-            }
-            for symbol in symbols
-        ],
-        "relations": [
-            {
-                "source": relation.source_name,
-                "target": relation.target_name,
-                "type": relation.relation_type,
-                "path": relation.path,
-                "line": (relation.meta or {}).get("line"),
-            }
-            for relation in relations
-        ],
-    }
-
-
-
-
-
 def _augment_pr_context_with_snapshot(db: Session, pr: PullRequest, query: str, context: dict, counts: dict, snapshot: dict) -> None:
     context["pr_snapshot"] = _snapshot_summary(snapshot)
     counts["snapshot_code"] = 0
     counts["impacted_symbols"] = 0
     counts["impacted_relations"] = 0
     if snapshot.get("status") != "ready":
-        context["code_graph_impact"] = {"changed_paths": [file.filename for file in pr.files], "symbols": [], "relations": []}
+        context["code_graph_impact"] = {"changed_paths": [file.filename for file in pr.files], "symbols": [], "relations": [], "affected_callers": [], "missing_tests": []}
         return
 
     repo = db.get(Repository, pr.repo_id)
@@ -346,7 +303,7 @@ def _augment_pr_context_with_snapshot(db: Session, pr: PullRequest, query: str, 
         "code",
     )
     context["code_references"] = _dedupe_evidence([*snapshot_docs, *(context.get("code_references") or [])], 10)
-    impact = _pr_code_graph_impact(db, pr)
+    impact = pull_request_impact(db, pr, snapshot.get("commit_sha"))
     context["code_graph_impact"] = impact
     counts["snapshot_code"] = len(snapshot_docs)
     counts["impacted_symbols"] = len(impact["symbols"])
@@ -462,7 +419,7 @@ async def _pr_analysis_sse(pr_id: UUID, conversation_id: UUID | None, db: Sessio
         yield _encode_sse("error", {"message": f"分析失败：{exc}"})
 
 
-@router.get("/repos/{repo_id}/pull-requests", response_model=list[PullRequestResponse])
+@router.get("/repos/{repo_id}/pull-requests", response_model=list[PullRequestResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_pull_requests(repo_id: UUID, db: Session = Depends(get_db)) -> list[PullRequest]:
     return (
         db.query(PullRequest)
@@ -473,7 +430,7 @@ async def list_pull_requests(repo_id: UUID, db: Session = Depends(get_db)) -> li
     )
 
 
-@router.get("/pull-requests/{pr_id}", response_model=PullRequestResponse)
+@router.get("/pull-requests/{pr_id}", response_model=PullRequestResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_pull_request(pr_id: UUID, db: Session = Depends(get_db)) -> PullRequest:
     pr = db.query(PullRequest).options(selectinload(PullRequest.files), selectinload(PullRequest.review_comments)).filter(PullRequest.id == pr_id).one_or_none()
     if pr is None:
@@ -481,7 +438,7 @@ async def get_pull_request(pr_id: UUID, db: Session = Depends(get_db)) -> PullRe
     return pr
 
 
-@router.post("/pull-requests/{pr_id}/analyze", response_model=PRAnalysisResponse)
+@router.post("/pull-requests/{pr_id}/analyze", response_model=PRAnalysisResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_pull_request(
     pr_id: UUID,
     conversation_id: UUID | None = Query(default=None),
@@ -502,7 +459,7 @@ async def analyze_pull_request(
     return PRAnalysisResponse(analysis_id=analysis.id, result=result)
 
 
-@router.post("/pull-requests/{pr_id}/analyze/stream")
+@router.post("/pull-requests/{pr_id}/analyze/stream", dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_pull_request_stream(
     pr_id: UUID,
     conversation_id: UUID | None = Query(default=None),
@@ -511,7 +468,7 @@ async def analyze_pull_request_stream(
     return StreamingResponse(_pr_analysis_sse(pr_id, conversation_id, db), media_type="text/event-stream")
 
 
-@router.post("/pull-requests/{pr_id}/snapshot")
+@router.post("/pull-requests/{pr_id}/snapshot", dependencies=[Depends(require_permission("repo:sync"))])
 async def prepare_pull_request_snapshot(pr_id: UUID, db: Session = Depends(get_db)) -> dict:
     pr = db.query(PullRequest).options(selectinload(PullRequest.files)).filter(PullRequest.id == pr_id).one_or_none()
     if pr is None:
@@ -519,7 +476,7 @@ async def prepare_pull_request_snapshot(pr_id: UUID, db: Session = Depends(get_d
     return _prepare_pr_snapshot_context(db, pr, enabled=True)
 
 
-@router.post("/pull-requests/{pr_id}/worktree")
+@router.post("/pull-requests/{pr_id}/worktree", dependencies=[Depends(require_permission("repo:sync"))])
 async def prepare_pull_request_worktree(pr_id: UUID, db: Session = Depends(get_db)) -> dict:
     pr = db.query(PullRequest).options(selectinload(PullRequest.files)).filter(PullRequest.id == pr_id).one_or_none()
     if pr is None:
@@ -527,7 +484,7 @@ async def prepare_pull_request_worktree(pr_id: UUID, db: Session = Depends(get_d
     return _prepare_pr_snapshot_context(db, pr, enabled=True)
 
 
-@router.post("/repos/{repo_id}/pr-snapshots/cleanup")
+@router.post("/repos/{repo_id}/pr-snapshots/cleanup", dependencies=[Depends(require_permission("repo:sync"))])
 async def cleanup_pull_request_snapshots(
     repo_id: UUID,
     max_age_hours: int = Query(default=168, ge=1, le=24 * 90),
@@ -539,7 +496,7 @@ async def cleanup_pull_request_snapshots(
     return cleanup_pr_snapshots(db, repo, max_age_hours=max_age_hours)
 
 
-@router.post("/pull-requests/{pr_id}/review-checklist")
+@router.post("/pull-requests/{pr_id}/review-checklist", dependencies=[Depends(require_permission("agent:run"))])
 async def review_checklist(pr_id: UUID, db: Session = Depends(get_db)) -> dict:
     response = await analyze_pull_request(pr_id, db=db)
     return {"pr_id": str(pr_id), "checklist": response.result.review_checklist}

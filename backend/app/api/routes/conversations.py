@@ -9,6 +9,7 @@ from app.db.models import Repository
 from app.db.session import get_db
 from app.schemas.conversations import ConversationCreateRequest, ConversationResponse
 from app.services.conversations import create_conversation, delete_conversation, list_conversations
+from app.services.permissions import require_permission
 
 router = APIRouter()
 
@@ -21,7 +22,7 @@ def _repo_or_404(db: Session, repo_id: uuid.UUID) -> Repository:
 
 
 @router.get("/{repo_id}/conversations", response_model=list[ConversationResponse])
-async def get_conversations(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> list[Any]:
+async def get_conversations(repo_id: uuid.UUID, db: Session = Depends(get_db), _user=Depends(require_permission("repo:read"))) -> list[Any]:
     _repo_or_404(db, repo_id)
     conversations = list_conversations(db, repo_id)
     db.commit()
@@ -33,6 +34,7 @@ async def add_conversation(
     repo_id: uuid.UUID,
     payload: ConversationCreateRequest | None = None,
     db: Session = Depends(get_db),
+    _user=Depends(require_permission("agent:run")),
 ) -> Any:
     _repo_or_404(db, repo_id)
     conversation = create_conversation(db, repo_id, payload.title if payload else None)
@@ -46,6 +48,7 @@ async def remove_conversation(
     repo_id: uuid.UUID,
     conversation_id: uuid.UUID,
     db: Session = Depends(get_db),
+    _user=Depends(require_permission("agent:run")),
 ) -> dict[str, Any]:
     _repo_or_404(db, repo_id)
     replacement = delete_conversation(db, repo_id, conversation_id)

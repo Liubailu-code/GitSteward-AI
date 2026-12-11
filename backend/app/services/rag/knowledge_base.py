@@ -243,6 +243,7 @@ async def retrieve_knowledge(
     top_k: int | None = None,
     retrieval_method: str | None = None,
     rerank_enabled: bool | None = None,
+    answer_gate_enabled: bool = True,
     score_threshold_enabled: bool | None = None,
     score_threshold: float | None = None,
     source_types: list[str] | None = None,
@@ -273,7 +274,7 @@ async def retrieve_knowledge(
             dimensions=config.embedding_dimensions,
         )
 
-    candidate_limit = min(max(resolved_top_k * (8 if use_rerank else 2), 20), 100)
+    candidate_limit = min(max(resolved_top_k * 8, 20), 100)
     pipeline_trace: dict[str, Any] = {}
 
     items = search_similar_documents(
@@ -365,7 +366,8 @@ async def retrieve_knowledge(
         items,
         score_threshold=threshold,
         threshold_enabled=threshold_on,
-    )
+    ) if answer_gate_enabled else {"decision": "answer" if items else "insufficient_evidence", "reason": "Answer gate disabled"}
+    gate["enabled"] = answer_gate_enabled
 
     for item in items:
         retrieval = dict(item.get("retrieval") or {})
@@ -386,6 +388,8 @@ async def retrieve_knowledge(
             "metadata": metadata_filters or {},
         },
         "runtime": runtime_status(config),
+        "retrieval_method": method,
+        "rerank_enabled": use_rerank,
         "fusion_method": "weighted" if method == "hybrid" else method,
         "context_budget_tokens": context_budget_tokens,
         "answer_gate": gate,

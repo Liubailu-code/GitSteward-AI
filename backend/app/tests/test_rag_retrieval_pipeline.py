@@ -231,6 +231,20 @@ def test_answer_gate_exposes_all_project_decisions(query, items, expected) -> No
     assert "reason" in gate
 
 
+@pytest.mark.parametrize(("query", "negative", "expected"), [
+    ("Is audit_export enabled?", "cache_prewarm is disabled in v2.", "answer"),
+    ("Is audit_export enabled in v1?", "audit_export is disabled in v2.", "answer"),
+    ("Is audit_export enabled?", "audit_export is disabled in v2.", "conflict"),
+])
+def test_gate_compares_opposite_assertions_in_the_question_scope(query, negative, expected):
+    items = [
+        {"id": "one", "score": 0.9, "snippet": "audit_export is enabled in v1."},
+        {"id": "two", "score": 0.9, "snippet": negative},
+    ]
+    assert evaluate_answer_gate(query, items)["decision"] == expected
+
+
+
 @pytest.mark.asyncio
 async def test_qwen_rerank_receives_raw_content_before_compression(monkeypatch) -> None:
     db = _db_session()

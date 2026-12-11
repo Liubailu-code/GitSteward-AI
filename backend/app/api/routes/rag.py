@@ -48,6 +48,10 @@ from app.services.rag.knowledge_base import (
 from app.services.rag.qa import answer_question, build_sources, rag_status, reindex_documents
 from app.services.rag.vector_store import delete_document_group
 
+from app.services.permissions import require_permission
+
+from app.services.task_queue import enqueue
+
 router = APIRouter()
 
 
@@ -119,12 +123,12 @@ def _knowledge_base(db: Session, repo: Repository) -> KnowledgeBaseResponse:
     )
 
 
-@router.get("/models", response_model=ModelCatalogResponse)
+@router.get("/models", response_model=ModelCatalogResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_model_catalog() -> ModelCatalogResponse:
     return ModelCatalogResponse.model_validate(model_catalog())
 
 
-@router.get("/repositories", response_model=list[KnowledgeBaseResponse])
+@router.get("/repositories", response_model=list[KnowledgeBaseResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_rag_repositories(db: Session = Depends(get_db)) -> list[KnowledgeBaseResponse]:
     repos = (
         db.query(Repository)
@@ -135,7 +139,7 @@ async def list_rag_repositories(db: Session = Depends(get_db)) -> list[Knowledge
     return [_knowledge_base(db, repo) for repo in repos]
 
 
-@router.get("/repositories/{repo_id}", response_model=KnowledgeBaseResponse)
+@router.get("/repositories/{repo_id}", response_model=KnowledgeBaseResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_rag_repository(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> KnowledgeBaseResponse:
     return _knowledge_base(db, _repo_or_404(db, repo_id))
 
@@ -144,7 +148,7 @@ async def get_rag_repository(repo_id: uuid.UUID, db: Session = Depends(get_db)) 
 
 
 
-@router.patch("/repositories/{repo_id}/config", response_model=KnowledgeBaseResponse)
+@router.patch("/repositories/{repo_id}/config", response_model=KnowledgeBaseResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def update_rag_config(
     repo_id: uuid.UUID,
     payload: KnowledgeBaseConfigUpdate,
@@ -172,7 +176,7 @@ async def update_rag_config(
     return _knowledge_base(db, repo)
 
 
-@router.get("/repositories/{repo_id}/documents", response_model=list[KnowledgeDocumentResponse])
+@router.get("/repositories/{repo_id}/documents", response_model=list[KnowledgeDocumentResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_documents(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> list[KnowledgeDocumentResponse]:
     _repo_or_404(db, repo_id)
     items = (
@@ -190,7 +194,7 @@ async def list_documents(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> l
 
 
 
-@router.post("/repositories/{repo_id}/documents", response_model=KnowledgeDocumentResponse, status_code=202)
+@router.post("/repositories/{repo_id}/documents", response_model=KnowledgeDocumentResponse, status_code=202, dependencies=[Depends(require_permission("agent:run"))])
 async def upload_document(
     repo_id: uuid.UUID,
     background_tasks: BackgroundTasks,
@@ -248,7 +252,7 @@ async def upload_document(
         raise
     db.refresh(document)
 
-    background_tasks.add_task(process_knowledge_document, document.id)
+    await enqueue(background_tasks, process_knowledge_document, document.id)
     return _document_response(document)
 
 
@@ -256,7 +260,7 @@ async def upload_document(
 
 
 
-@router.get("/repositories/{repo_id}/documents/{document_id}/chunks", response_model=list[KnowledgeChunkResponse])
+@router.get("/repositories/{repo_id}/documents/{document_id}/chunks", response_model=list[KnowledgeChunkResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_document_chunks(
     repo_id: uuid.UUID,
     document_id: uuid.UUID,
@@ -284,7 +288,7 @@ async def list_document_chunks(
 
 
 
-@router.post("/repositories/{repo_id}/documents/{document_id}/retry", response_model=KnowledgeDocumentResponse)
+@router.post("/repositories/{repo_id}/documents/{document_id}/retry", response_model=KnowledgeDocumentResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def retry_document(
     repo_id: uuid.UUID,
     document_id: uuid.UUID,
@@ -299,14 +303,14 @@ async def retry_document(
     document.error_message = None
     db.commit()
     db.refresh(document)
-    background_tasks.add_task(process_knowledge_document, document.id)
+    await enqueue(background_tasks, process_knowledge_document, document.id)
     return _document_response(document)
 
 
 
 
 
-@router.delete("/repositories/{repo_id}/documents/{document_id}")
+@router.delete("/repositories/{repo_id}/documents/{document_id}", dependencies=[Depends(require_permission("repo:sync"))])
 async def delete_document(repo_id: uuid.UUID, document_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
     _repo_or_404(db, repo_id)
     source = db.get(KnowledgeSourceDocument, document_id)
@@ -325,7 +329,7 @@ async def delete_document(repo_id: uuid.UUID, document_id: uuid.UUID, db: Sessio
 
 
 
-@router.post("/repositories/{repo_id}/retrieval-tests", response_model=RetrievalTestResponse)
+@router.post("/repositories/{repo_id}/retrieval-tests", response_model=RetrievalTestResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def run_retrieval_test(
     repo_id: uuid.UUID,
     payload: RetrievalTestRequest,
@@ -356,7 +360,7 @@ async def run_retrieval_test(
     )
 
 
-@router.get("/repositories/{repo_id}/retrieval-tests", response_model=list[RetrievalTestHistoryResponse])
+@router.get("/repositories/{repo_id}/retrieval-tests", response_model=list[RetrievalTestHistoryResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_retrieval_tests(
     repo_id: uuid.UUID,
     limit: int = Query(default=20, ge=1, le=100),
@@ -382,14 +386,14 @@ async def list_retrieval_tests(
     ]
 
 
-@router.get("/{repo_id}/status")
+@router.get("/{repo_id}/status", dependencies=[Depends(require_permission("repo:read"))])
 async def get_rag_status(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
     _repo_or_404(db, repo_id)
     config = get_or_create_config(db, repo_id)
     return {**rag_status(db, repo_id), "config": config_dict(config), "runtime": runtime_status(config)}
 
 
-@router.post("/{repo_id}/search", response_model=RAGSearchResponse)
+@router.post("/{repo_id}/search", response_model=RAGSearchResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def search_rag(repo_id: uuid.UUID, payload: RAGQueryRequest, db: Session = Depends(get_db)) -> RAGSearchResponse:
     _repo_or_404(db, repo_id)
     items, trace, duration_ms = await retrieve_knowledge(
@@ -410,7 +414,7 @@ async def search_rag(repo_id: uuid.UUID, payload: RAGQueryRequest, db: Session =
     )
 
 
-@router.post("/{repo_id}/ask", response_model=RAGAnswerResponse)
+@router.post("/{repo_id}/ask", response_model=RAGAnswerResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def ask_rag(repo_id: uuid.UUID, payload: RAGQueryRequest, db: Session = Depends(get_db)) -> RAGAnswerResponse:
     _repo_or_404(db, repo_id)
     result = await answer_question(
@@ -427,7 +431,7 @@ async def ask_rag(repo_id: uuid.UUID, payload: RAGQueryRequest, db: Session = De
 
 
 
-@router.post("/{repo_id}/reindex", response_model=RAGReindexResponse)
+@router.post("/{repo_id}/reindex", response_model=RAGReindexResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def reindex_rag(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> RAGReindexResponse:
     _repo_or_404(db, repo_id)
     config = get_or_create_config(db, repo_id)

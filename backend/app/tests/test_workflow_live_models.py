@@ -9,7 +9,6 @@ from app.services.agents.ci_debug_agent import CIDebugAgent
 from app.services.agents.observer_agent import ObserverAgent
 from app.services.agents.planner_agent import PlannerAgent
 from app.services.agents.pr_review_agent import PRReviewAgent
-from app.services.agents.synthesis_agent import SynthesisAgent
 from app.services.agents.workflow_orchestrator import WorkflowOrchestrator
 from app.services.llm.client import LLMClient
 

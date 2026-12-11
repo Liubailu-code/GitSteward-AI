@@ -25,6 +25,8 @@ from app.services.evals.suites import AUTO_SMOKE_SUITE_ID, list_eval_suites, loa
 from app.services.evals.runner import run_basic_eval
 from app.services.permissions import require_permission, write_audit_log
 
+from app.services.task_queue import enqueue
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -76,7 +78,7 @@ async def get_eval_suites(
 async def run_eval(
     payload: EvalRunRequest,
     db: Session = Depends(get_db),
-    _user=Depends(require_permission("eval:read")),
+    _user=Depends(require_permission("eval:run")),
 ) -> EvalRunResponse:
     result = await run_basic_eval(db, str(payload.repo_id) if payload.repo_id else None)
     eval_run = EvalRun(name=payload.name, result_json=result)
@@ -100,7 +102,7 @@ async def run_rag_eval(
     payload: EvalRunRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _user=Depends(require_permission("eval:read")),
+    _user=Depends(require_permission("eval:run")),
 ) -> EvalRunResponse:
     if payload.repo_id is None:
         raise HTTPException(status_code=400, detail="RAG Eval 需要 repo_id")
@@ -141,7 +143,7 @@ async def run_rag_eval(
     db.add(eval_run)
     db.commit()
     db.refresh(eval_run)
-    background_tasks.add_task(
+    await enqueue(background_tasks,
         _execute_rag_eval_job,
         str(eval_run.id),
         str(payload.repo_id),
@@ -320,7 +322,7 @@ async def rescore_eval(
     eval_id: UUID,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _user=Depends(require_permission("eval:read")),
+    _user=Depends(require_permission("eval:run")),
 ) -> EvalRunResponse:
     source = db.get(EvalRun, eval_id)
     if source is None:
@@ -349,7 +351,7 @@ async def rescore_eval(
     db.add(target)
     db.commit()
     db.refresh(target)
-    background_tasks.add_task(
+    await enqueue(background_tasks,
         _execute_rescore_job,
         str(target.id),
         str(source.id),

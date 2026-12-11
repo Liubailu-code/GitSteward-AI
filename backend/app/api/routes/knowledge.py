@@ -44,6 +44,8 @@ from app.services.rag.document_processing import SUPPORTED_KNOWLEDGE_SUFFIXES
 from app.services.rag.embeddings import embed_texts, embedding_provider_name
 from app.services.rag.vector_store import DocumentPayload, add_document, add_documents, delete_document_group, stable_source_id
 
+from app.services.permissions import require_permission
+
 router = APIRouter()
 
 USER_KNOWLEDGE_SOURCE_TYPES = [
@@ -143,7 +145,7 @@ def _team_from_document(doc: Document) -> TeamMemberResponse:
     )
 
 
-@router.get("/{repo_id}/knowledge", response_model=list[KnowledgeItemResponse])
+@router.get("/{repo_id}/knowledge", response_model=list[KnowledgeItemResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_knowledge(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> list[KnowledgeItemResponse]:
     _repo_or_404(db, repo_id)
     docs = (
@@ -155,7 +157,7 @@ async def list_knowledge(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> l
     return _group_documents(docs)
 
 
-@router.get("/{repo_id}/memory/search", response_model=MemorySearchResponse)
+@router.get("/{repo_id}/memory/search", response_model=MemorySearchResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def search_memory(
     repo_id: uuid.UUID,
     q: str = Query(default=""),
@@ -181,7 +183,7 @@ async def search_memory(
     return MemorySearchResponse(query=query, results=results, result_count=len(results))
 
 
-@router.get("/{repo_id}/memory/recall-events", response_model=list[RecallEventResponse])
+@router.get("/{repo_id}/memory/recall-events", response_model=list[RecallEventResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def get_recall_events(
     repo_id: uuid.UUID,
     conversation_id: uuid.UUID | None = Query(default=None),
@@ -192,13 +194,13 @@ async def get_recall_events(
     return [RecallEventResponse.model_validate(item) for item in list_recall_events(db, repo_id=repo_id, conversation_id=conversation_id, limit=limit)]
 
 
-@router.get("/{repo_id}/memory/status", response_model=MemoryStatusResponse)
+@router.get("/{repo_id}/memory/status", response_model=MemoryStatusResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_memory_status(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> MemoryStatusResponse:
     repo = _repo_or_404(db, repo_id)
     return MemoryStatusResponse.model_validate(memory_status(db, repo))
 
 
-@router.get("/{repo_id}/memory/candidates", response_model=list[MemoryCandidateResponse])
+@router.get("/{repo_id}/memory/candidates", response_model=list[MemoryCandidateResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def get_memory_candidates(
     repo_id: uuid.UUID,
     status: str | None = Query(default="pending"),
@@ -212,7 +214,7 @@ async def get_memory_candidates(
 
 
 
-@router.post("/{repo_id}/memory/candidates/{candidate_id}/approve", response_model=MemoryCandidateActionResponse)
+@router.post("/{repo_id}/memory/candidates/{candidate_id}/approve", response_model=MemoryCandidateActionResponse, dependencies=[Depends(require_permission("draft:approve"))])
 async def approve_candidate(repo_id: uuid.UUID, candidate_id: uuid.UUID, db: Session = Depends(get_db)) -> MemoryCandidateActionResponse:
     repo = _repo_or_404(db, repo_id)
     try:
@@ -225,7 +227,7 @@ async def approve_candidate(repo_id: uuid.UUID, candidate_id: uuid.UUID, db: Ses
     return MemoryCandidateActionResponse(id=candidate.id, status=candidate.status, document_id=doc.id if doc else None)
 
 
-@router.post("/{repo_id}/memory/candidates/{candidate_id}/reject", response_model=MemoryCandidateActionResponse)
+@router.post("/{repo_id}/memory/candidates/{candidate_id}/reject", response_model=MemoryCandidateActionResponse, dependencies=[Depends(require_permission("draft:approve"))])
 async def reject_candidate(repo_id: uuid.UUID, candidate_id: uuid.UUID, db: Session = Depends(get_db)) -> MemoryCandidateActionResponse:
     repo = _repo_or_404(db, repo_id)
     try:
@@ -236,7 +238,7 @@ async def reject_candidate(repo_id: uuid.UUID, candidate_id: uuid.UUID, db: Sess
     return MemoryCandidateActionResponse(id=candidate.id, status=candidate.status)
 
 
-@router.post("/{repo_id}/knowledge/notes", response_model=KnowledgeItemResponse)
+@router.post("/{repo_id}/knowledge/notes", response_model=KnowledgeItemResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def create_memory_note(
     repo_id: uuid.UUID,
     payload: MemoryNoteRequest,
@@ -265,7 +267,7 @@ async def create_memory_note(
 
 
 
-@router.post("/{repo_id}/knowledge/upload", response_model=KnowledgeUploadResponse)
+@router.post("/{repo_id}/knowledge/upload", response_model=KnowledgeUploadResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def upload_knowledge_file(
     repo_id: uuid.UUID,
     file: UploadFile = File(...),
@@ -350,7 +352,7 @@ async def upload_knowledge_file(
     return KnowledgeUploadResponse(id=source_id, filename=filename, chunks=len(docs), indexed=bool(docs))
 
 
-@router.get("/{repo_id}/knowledge/graph", response_model=KnowledgeGraphResponse)
+@router.get("/{repo_id}/knowledge/graph", response_model=KnowledgeGraphResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_knowledge_graph(
     repo_id: uuid.UUID,
     center_type: str | None = Query(default=None),
@@ -364,14 +366,14 @@ async def get_knowledge_graph(
     )
 
 
-@router.post("/{repo_id}/knowledge/graph/rebuild", response_model=KnowledgeGraphRebuildResponse)
+@router.post("/{repo_id}/knowledge/graph/rebuild", response_model=KnowledgeGraphRebuildResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def rebuild_knowledge_graph_route(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> KnowledgeGraphRebuildResponse:
     repo = _repo_or_404(db, repo_id)
     result = rebuild_knowledge_graph(db, repo)
     return KnowledgeGraphRebuildResponse(repo_id=repo.id, edges=result["edges"], nodes=result["nodes"])
 
 
-@router.delete("/{repo_id}/knowledge/{source_id}")
+@router.delete("/{repo_id}/knowledge/{source_id}", dependencies=[Depends(require_permission("repo:sync"))])
 async def delete_knowledge_item(
     repo_id: uuid.UUID,
     source_id: uuid.UUID,
@@ -384,7 +386,7 @@ async def delete_knowledge_item(
     return {"repo_id": str(repo_id), "source_id": str(source_id), "deleted": count}
 
 
-@router.get("/{repo_id}/team-members", response_model=list[TeamMemberResponse])
+@router.get("/{repo_id}/team-members", response_model=list[TeamMemberResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_team_members(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> list[TeamMemberResponse]:
     _repo_or_404(db, repo_id)
     docs = (
@@ -399,7 +401,7 @@ async def list_team_members(repo_id: uuid.UUID, db: Session = Depends(get_db)) -
 
 
 
-@router.post("/{repo_id}/team-members", response_model=TeamMemberResponse)
+@router.post("/{repo_id}/team-members", response_model=TeamMemberResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def create_team_member(
     repo_id: uuid.UUID,
     payload: TeamMemberRequest,
@@ -438,7 +440,7 @@ async def create_team_member(
     return _team_from_document(doc)
 
 
-@router.delete("/{repo_id}/team-members/{member_id}")
+@router.delete("/{repo_id}/team-members/{member_id}", dependencies=[Depends(require_permission("repo:sync"))])
 async def delete_team_member(repo_id: uuid.UUID, member_id: uuid.UUID, db: Session = Depends(get_db)) -> dict[str, Any]:
     _repo_or_404(db, repo_id)
     count = delete_document_group(db, repo_id, member_id, source_type="team_member")

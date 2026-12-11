@@ -27,9 +27,11 @@ class MultiRepoReportRequest(BaseModel):
     repo_ids: list[UUID] = Field(default_factory=list)
     start_date: date
     end_date: date
+    create_send_draft: bool = False
 
 
 class MultiRepoReportResponse(BaseModel):
     report_markdown: str
     metrics: dict
     repo_summaries: list[dict]
+    draft_id: UUID | None = None

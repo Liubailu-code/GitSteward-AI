@@ -5,9 +5,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.db.models import Issue, PullRequest, Repository, User, WorkflowRun, Workspace
+from app.db.models import ActionDraft, AnalysisResult, Issue, PRReviewComment, PullRequest, Repository, User, WorkflowRun, Workspace
 from app.db.session import get_db
 from app.schemas.workspaces import MultiRepoReportRequest, MultiRepoReportResponse, WorkspaceCreateRequest, WorkspaceResponse
+from app.services.agents.report_agent import ReportAgent
 from app.services.permissions import require_permission, write_audit_log
 from app.services.rag.vector_store import add_document
 
@@ -86,12 +87,18 @@ async def multi_repo_report(
     user: User = Depends(require_permission("agent:run")),
 ) -> dict:
     repo_ids = _repo_ids_from_payload(db, payload)
+    if payload.start_date > payload.end_date:
+        raise HTTPException(status_code=400, detail="开始日期不能晚于结束日期")
     if not repo_ids:
         raise HTTPException(status_code=400, detail="至少选择一个仓库")
     start_at, end_at = _bounds(payload)
     repos = db.query(Repository).filter(Repository.id.in_(repo_ids)).all()
+    if len(repos) != len(repo_ids):
+        raise HTTPException(status_code=404, detail="部分仓库不存在")
     summaries = []
+    report_evidence = []
     totals = {"open_issues": 0, "open_prs": 0, "merged_prs": 0, "failed_ci": 0, "repos": len(repos)}
+    totals.update(review_comments=0, analysis_results=0)
     for repo in repos:
         issues = db.query(Issue).filter(Issue.repo_id == repo.id).all()
         prs = db.query(PullRequest).filter(PullRequest.repo_id == repo.id).all()
@@ -101,8 +108,28 @@ async def multi_repo_report(
         ranged_runs = [item for item in runs if any(_in_range(value, start_at, end_at) for value in [item.created_at, item.updated_at])]
         open_issues = len([item for item in issues if item.state == "open"])
         open_prs = len([item for item in prs if item.state == "open"])
-        merged_prs = len([item for item in ranged_prs if item.merged_at])
+        merged_prs = sum(_in_range(item.merged_at, start_at, end_at) for item in ranged_prs)
         failed_ci = len([item for item in ranged_runs if item.conclusion == "failure"])
+        pr_ids = [item.id for item in prs]
+        comments = (
+            db.query(PRReviewComment)
+            .filter(PRReviewComment.pr_id.in_(pr_ids), PRReviewComment.created_at.between(start_at, end_at))
+        )
+        analyses = (
+            db.query(AnalysisResult)
+            .filter(AnalysisResult.target_type == "pull_request", AnalysisResult.target_id.in_(pr_ids),
+                    AnalysisResult.created_at.between(start_at, end_at))
+        )
+        review_count, analysis_count = comments.count(), analyses.count()
+        totals["review_comments"] += review_count
+        totals["analysis_results"] += analysis_count
+        report_evidence.append({
+            "repo": repo.full_name,
+            "reviews": [str(item.body or "")[:300] for item in comments.order_by(PRReviewComment.created_at.desc()).limit(4)],
+            "analyses": [{
+                "type": item.analysis_type, "summary": str((item.result_json or {}).get("summary", ""))[:300],
+            } for item in analyses.order_by(AnalysisResult.created_at.desc()).limit(4)],
+        })
         totals["open_issues"] += open_issues
         totals["open_prs"] += open_prs
         totals["merged_prs"] += merged_prs
@@ -117,6 +144,8 @@ async def multi_repo_report(
                 "open_prs": open_prs,
                 "merged_prs": merged_prs,
                 "failed_ci": failed_ci,
+                "review_comments": review_count,
+                "analysis_results": analysis_count,
                 "risk_level": "high" if failed_ci or open_prs > 5 else "medium" if open_issues > 5 else "low",
             }
         )
@@ -129,6 +158,8 @@ async def multi_repo_report(
         f"- Open PRs：{totals['open_prs']}",
         f"- 本周期 merged PRs：{totals['merged_prs']}",
         f"- 失败 CI：{totals['failed_ci']}",
+        f"- 评审评论：{totals['review_comments']} 条",
+        f"- PR 分析：{totals['analysis_results']} 条",
         "",
         "## 仓库明细",
     ]
@@ -139,6 +170,15 @@ async def multi_repo_report(
     lines.extend(["", "## 重点关注", *(f"- {item['repo_name']} 需要优先处理失败 CI 或 PR backlog。" for item in risk_repos)])
     if not risk_repos:
         lines.append("- 暂无高风险仓库，建议继续关注 PR 停留时间和评审积压。")
+    workspace = db.get(Workspace, payload.workspace_id) if payload.workspace_id else None
+    narrative = await ReportAgent().summarize_workspace({
+        "workspace": workspace.name if workspace else None,
+        "period": [str(payload.start_date), str(payload.end_date)],
+        "repositories": summaries[:20],
+        "evidence": report_evidence[:20],
+    })
+    if narrative:
+        lines.extend(["", "## 评审摘要", *(f"- {line}" for line in narrative)])
     report_markdown = "\n".join(lines) + "\n"
     for repo in repos:
         add_document(
@@ -158,6 +198,19 @@ async def multi_repo_report(
             },
             commit=False,
         )
-    write_audit_log(db, user=user, action="workspace.multi_repo_report", request_json=payload.model_dump(mode="json"), result_json=totals)
+    draft_id = None
+    if payload.create_send_draft:
+        draft = ActionDraft(
+            repo_id=repos[0].id, draft_type="send_report", target_type="repository",
+            title=f"跨仓库研发周报 {payload.start_date} - {payload.end_date}", content=report_markdown,
+            risk_level="medium", created_by=user.id, meta={"repo_ids": [str(repo.id) for repo in repos]},
+        )
+        db.add(draft)
+        db.flush()
+        draft_id = draft.id
+    write_audit_log(
+        db, user=user, action="workspace.multi_repo_report", request_json=payload.model_dump(mode="json"),
+        result_json={**totals, "draft_id": str(draft_id) if draft_id else None},
+    )
     db.commit()
-    return {"report_markdown": report_markdown, "metrics": totals, "repo_summaries": summaries}
+    return {"report_markdown": report_markdown, "metrics": totals, "repo_summaries": summaries, "draft_id": draft_id}

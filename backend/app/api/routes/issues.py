@@ -17,6 +17,8 @@ from app.services.chat_memory import ContextAssembler
 from app.services.code_search import search_repository_code
 from app.services.rag.retrieval import search_similar_documents
 
+from app.services.permissions import require_permission
+
 router = APIRouter()
 
 PROJECT_DOC_TYPES = {"knowledge_file", "memory_note", "project_doc"}
@@ -276,12 +278,12 @@ async def _issue_analysis_sse(issue_id: UUID, conversation_id: UUID | None, db: 
         yield _encode_sse("error", {"message": f"分析失败：{exc}"})
 
 
-@router.get("/repos/{repo_id}/issues", response_model=list[IssueResponse])
+@router.get("/repos/{repo_id}/issues", response_model=list[IssueResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_issues(repo_id: UUID, db: Session = Depends(get_db)) -> list[Issue]:
     return db.query(Issue).filter(Issue.repo_id == repo_id).order_by(Issue.number.desc()).all()
 
 
-@router.get("/issues/{issue_id}", response_model=IssueResponse)
+@router.get("/issues/{issue_id}", response_model=IssueResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_issue(issue_id: UUID, db: Session = Depends(get_db)) -> Issue:
     issue = db.get(Issue, issue_id)
     if issue is None:
@@ -289,7 +291,7 @@ async def get_issue(issue_id: UUID, db: Session = Depends(get_db)) -> Issue:
     return issue
 
 
-@router.post("/issues/{issue_id}/analyze", response_model=IssueAnalysisResponse)
+@router.post("/issues/{issue_id}/analyze", response_model=IssueAnalysisResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_issue(
     issue_id: UUID,
     conversation_id: UUID | None = Query(default=None),
@@ -305,7 +307,7 @@ async def analyze_issue(
     return IssueAnalysisResponse(analysis_id=analysis.id, result=result)
 
 
-@router.post("/issues/{issue_id}/analyze/stream")
+@router.post("/issues/{issue_id}/analyze/stream", dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_issue_stream(
     issue_id: UUID,
     conversation_id: UUID | None = Query(default=None),
@@ -314,7 +316,7 @@ async def analyze_issue_stream(
     return StreamingResponse(_issue_analysis_sse(issue_id, conversation_id, db), media_type="text/event-stream")
 
 
-@router.get("/issues/{issue_id}/similar")
+@router.get("/issues/{issue_id}/similar", dependencies=[Depends(require_permission("repo:read"))])
 async def similar_issues(issue_id: UUID, db: Session = Depends(get_db)) -> list[dict]:
     issue = db.get(Issue, issue_id)
     if issue is None:

@@ -178,6 +178,8 @@ async def answer_question(
     source_types: list[str] | None = None,
     metadata_filters: dict[str, Any] | None = None,
     llm: LLMClient | None = None,
+    *,
+    retrieval_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     retrieval_config: dict[str, Any] = {}
@@ -189,6 +191,7 @@ async def answer_question(
             top_k=top_k,
             source_types=source_types,
             metadata_filters=metadata_filters,
+            **(retrieval_options or {}),
         )
         sources = build_sources(items[:top_k])
     else:

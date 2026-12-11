@@ -12,23 +12,25 @@ from typing import Any
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-PROJECT_ROOT = BACKEND_ROOT.parent
-LOCAL_HF_CACHE = PROJECT_ROOT / ".data" / "hf-cache"
-os.environ["TQDM_DISABLE"] = "1"
-os.environ["TRANSFORMERS_VERBOSITY"] = "error"
-os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-if (LOCAL_HF_CACHE / "hub").exists():
-    os.environ.setdefault("HF_HOME", str(LOCAL_HF_CACHE))
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-if str(BACKEND_ROOT) not in sys.path:
-    sys.path.insert(0, str(BACKEND_ROOT))
+if __name__ == "__main__":
+    PROJECT_ROOT = BACKEND_ROOT.parent
+    LOCAL_HF_CACHE = PROJECT_ROOT / ".data" / "hf-cache"
+    os.environ["TQDM_DISABLE"] = "1"
+    os.environ["TRANSFORMERS_VERBOSITY"] = "error"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    if (LOCAL_HF_CACHE / "hub").exists():
+        os.environ.setdefault("HF_HOME", str(LOCAL_HF_CACHE))
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+    if str(BACKEND_ROOT) not in sys.path:
+        sys.path.insert(0, str(BACKEND_ROOT))
+
 
 from sqlalchemy.orm import Session
 
 from app.db.models import Conversation, Repository
-from app.db.session import Base, SessionLocal, engine
-from app.services.memory_tool_names import LEGACY_MEMORY_TOOL_ALIASES, canonical_memory_tool_name
+from app.db.session import SessionLocal
+from app.services.memory_tool_names import canonical_memory_tool_name
 from app.services.chat_memory import MemoryTools
 from app.services.conversations import ensure_conversation
 

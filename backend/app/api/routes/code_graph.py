@@ -20,7 +20,7 @@ router = APIRouter()
 async def rebuild_code_graph(
     repo_id: UUID,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_permission("repo:read")),
+    _user: User = Depends(require_permission("repo:sync")),
 ) -> dict:
     repo = db.get(Repository, repo_id)
     if repo is None:

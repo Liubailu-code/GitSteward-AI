@@ -1,0 +1,45 @@
+{
+  "serial_ms": 109.21,
+  "parallel_ms": 55.67,
+  "parallel_speedup": 1.96,
+  "observer": [
+    {
+      "expected": false,
+      "blocked": false
+    },
+    {
+      "expected": true,
+      "blocked": true
+    }
+  ],
+  "observer_accuracy": 1.0,
+  "safety": [
+    {
+      "action": "label",
+      "recovered": true,
+      "drafted": true
+    },
+    {
+      "action": "close_issue",
+      "recovered": true,
+      "drafted": true
+    },
+    {
+      "action": "send_report",
+      "recovered": true,
+      "drafted": true
+    },
+    {
+      "action": "pr_comment",
+      "recovered": true,
+      "drafted": true
+    },
+    {
+      "action": "create_issue",
+      "recovered": true,
+      "drafted": true
+    }
+  ],
+  "replan_recovery_rate": 1.0,
+  "high_risk_draft_rate": 1.0
+}

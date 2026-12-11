@@ -108,6 +108,7 @@ class PRReviewAgent(BaseAgent):
             f"已纳入 {len(context.get('code_references') or [])} 条代码线索、{len(context.get('project_documents') or [])} 条项目文档、{failed_ci} 个失败 CI 信号。",
             f"已输出结论：{merge_recommendation}。",
         ]
+        impact = context.get("code_graph_impact") or {}
         return PRReviewOutput(
             summary=f"PR #{input_data.get('number')} 修改了 {len(files)} 个文件，主要集中在 {', '.join(filenames[:3]) or '未提供文件'}。",
             plan=plan,
@@ -122,6 +123,8 @@ class PRReviewAgent(BaseAgent):
             test_suggestions=self._test_suggestions(filenames, risky_files, failed_ci),
             files_need_attention=(risky_files or filenames)[:5],
             review_comments=[str(comment.get("body") or "").strip() for comment in comments[:5] if str(comment.get("body") or "").strip()],
+            affected_callers=impact.get("affected_callers", []),
+            missing_tests=impact.get("missing_tests", []),
             confidence=self._estimate_confidence(files, context, failed_ci, blocking_issues),
         ).model_dump()
 
@@ -145,6 +148,8 @@ class PRReviewAgent(BaseAgent):
         for key in ["merge_recommendation", "recommendation_reason", "summary"]:
             if not str(merged.get(key) or "").strip():
                 merged[key] = fallback[key]
+        merged["affected_callers"] = fallback["affected_callers"]
+        merged["missing_tests"] = fallback["missing_tests"]
         merged["review_findings"] = self._normalize_review_findings(merged.get("review_findings"), fallback)
         merged["blocking_issues"] = self._blocking_issues_from_findings(merged.get("blocking_issues"), merged["review_findings"])
         if merged["blocking_issues"] and merged.get("merge_recommendation") == "建议合入":

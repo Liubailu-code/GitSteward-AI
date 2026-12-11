@@ -1,10 +1,11 @@
-"""Import the bundled knowledge and verify the fixed evaluation suite."""
+"""Import the baseline knowledge corpus and verify its fixed evaluation suite."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -143,6 +144,12 @@ def main(argv: list[str] | None = None) -> int:
         import httpx
 
         with httpx.Client(base_url=args.api_base_url.rstrip("/"), timeout=120, trust_env=False) as client:
+            token = os.environ.get("GITSTEWARD_ACCESS_TOKEN")
+            if not token and args.demo_repo:
+                token = response_json(client.post("/api/auth/demo", json={"role": "owner"}))["access_token"]
+            if not token:
+                raise RuntimeError("Set GITSTEWARD_ACCESS_TOKEN to a valid owner access token.")
+            client.headers["Authorization"] = f"Bearer {token}"
             prepared = prepare_dataset(client, dataset, repo_id=str(args.repo_id) if args.repo_id else None, demo_repo=args.demo_repo)
             print(f"Repository: {prepared['repo_id']}; suite ready=true", flush=True)
             result = run_evaluation(client, prepared, run_judge=not args.without_judge, wait_seconds=args.wait_seconds) if args.run else prepared

@@ -19,6 +19,10 @@ from app.services.project_indexing import (
     snooze_project_index,
 )
 
+from app.services.permissions import require_permission
+
+from app.services.task_queue import enqueue
+
 router = APIRouter()
 
 
@@ -29,13 +33,13 @@ def _repo_or_404(db: Session, repo_id: uuid.UUID) -> Repository:
     return repo
 
 
-@router.get("/{repo_id}/memory-index/state", response_model=ProjectIndexStateResponse)
+@router.get("/{repo_id}/memory-index/state", response_model=ProjectIndexStateResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_memory_index_state(repo_id: uuid.UUID, db: Session = Depends(get_db)) -> dict:
     repo = _repo_or_404(db, repo_id)
     return get_project_index_state(db, repo)
 
 
-@router.post("/{repo_id}/memory-index/scan", response_model=ProjectIndexScanResponse, status_code=202)
+@router.post("/{repo_id}/memory-index/scan", response_model=ProjectIndexScanResponse, status_code=202, dependencies=[Depends(require_permission("repo:sync"))])
 async def start_memory_index_scan(
     repo_id: uuid.UUID,
     background_tasks: BackgroundTasks,
@@ -43,11 +47,11 @@ async def start_memory_index_scan(
 ) -> ProjectIndexScanResponse:
     repo = _repo_or_404(db, repo_id)
     mark_project_index_building(db, repo)
-    background_tasks.add_task(scan_project_index_by_id, repo.id)
+    await enqueue(background_tasks, scan_project_index_by_id, repo.id)
     return ProjectIndexScanResponse(repo_id=repo.id, started=True, status="building")
 
 
-@router.post("/{repo_id}/memory-index/snooze", response_model=ProjectIndexSnoozeResponse)
+@router.post("/{repo_id}/memory-index/snooze", response_model=ProjectIndexSnoozeResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def snooze_memory_index(
     repo_id: uuid.UUID,
     payload: ProjectIndexSnoozeRequest | None = None,

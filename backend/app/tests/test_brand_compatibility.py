@@ -1,5 +1,4 @@
 """Compatibility boundaries for archived memory pointers and repository policy files."""
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -74,7 +73,6 @@ async def test_memory_mcp_accepts_both_tool_names(legacy, canonical, monkeypatch
         search_evidence = get_thread_context = read_session_events = handler
 
     db = SimpleNamespace(commit=lambda: None, close=lambda: None)
-    monkeypatch.setattr(memory_server.Base.metadata, 'create_all', lambda **_kwargs: None)
     monkeypatch.setattr(memory_server, 'SessionLocal', lambda: db)
     monkeypatch.setattr(memory_server, '_resolve_repo', lambda *_args: SimpleNamespace(full_name='acme/demo'))
     monkeypatch.setattr(memory_server, '_resolve_conversation', lambda *_args: None)

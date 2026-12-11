@@ -66,6 +66,11 @@ def _suite_applies_to_repo(payload: dict[str, Any], repo: Repository) -> bool:
     return repo.name.casefold() in accepted or repo.full_name.casefold() in accepted
 
 
+def _source_files(item: dict[str, Any]) -> list[str]:
+    files = item.get("source_files") or [item.get("source_file")]
+    return [str(name).strip() for name in files if name and str(name).strip()]
+
+
 def _suite_metadata(
     db: Session,
     repo: Repository,
@@ -75,9 +80,9 @@ def _suite_metadata(
 ) -> dict[str, Any]:
     missing_sources: list[str] = []
     for item in payload["cases"]:
-        source_file = str(item.get("source_file") or "").strip()
-        if source_file and not _matching_documents(db, repo.id, source_file):
-            missing_sources.append(source_file)
+        for source_file in _source_files(item):
+            if not _matching_documents(db, repo.id, source_file):
+                missing_sources.append(source_file)
     missing_sources = list(dict.fromkeys(missing_sources))
     return {
         "id": str(payload["name"]),
@@ -171,8 +176,8 @@ def load_eval_suite(
             reference = str(item.get("reference") or "").strip()
             if not question or not reference:
                 raise ValueError(f"评测集 {suite_id} 的 {case_id} 缺少 question 或 reference")
-            source_file = str(item.get("source_file") or "").strip()
-            documents = _matching_documents(db, repo.id, source_file) if source_file else []
+            source_files = _source_files(item)
+            documents = [doc for name in source_files for doc in _matching_documents(db, repo.id, name)]
             expected_source_ids = list(
                 dict.fromkeys(
                     str(value)
@@ -194,7 +199,7 @@ def load_eval_suite(
                     must_include=[str(value) for value in item.get("must_include") or []],
                     must_not_include=[str(value) for value in item.get("must_not_include") or []],
                     answer_regex=str(item.get("answer_regex") or "").strip() or None,
-                    source_file=source_file or None,
+                    source_file=source_files[0] if source_files else None,
                 )
             )
         metadata["case_count"] = len(cases)

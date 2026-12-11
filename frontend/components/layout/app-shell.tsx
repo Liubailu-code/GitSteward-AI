@@ -35,6 +35,9 @@ import { useTheme } from "@/components/theme-provider";
 import { ModalShell } from "@/components/ui/modal-shell";
 import { cn } from "@/lib/utils";
 
+import { AuthControls, useAuthSession } from "@/components/layout/auth-controls";
+import { ChatWorkspaceProvider } from "@/components/chat-workspace-provider";
+
 type NavItem = {
   href: string;
   label: string;
@@ -93,6 +96,21 @@ function isItemActive(pathname: string, href: string) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const session = useAuthSession();
+  return (
+    <ChatWorkspaceProvider key={session.user?.id ?? "signed-out"}>
+      <WorkbenchShell controls={<AuthControls session={session} />}>
+        {session.user ? children : (
+          <p className="mx-auto mt-16 max-w-md px-4 text-center text-sm text-muted-foreground">
+            {session.loading ? "正在检查登录状态…" : "登录后访问研发工作台。"}
+          </p>
+        )}
+      </WorkbenchShell>
+    </ChatWorkspaceProvider>
+  );
+}
+
+function WorkbenchShell({ children, controls }: { children: React.ReactNode; controls: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
@@ -297,6 +315,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {controls}
             <button
               type="button"
               onClick={() => {

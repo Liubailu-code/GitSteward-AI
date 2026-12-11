@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field
 
 
@@ -91,13 +93,19 @@ class Settings(BaseSettings):
     upload_dir: str = ".data/uploads"
 
     token_encryption_key: str = "change-me-in-local-dev"
-    demo_mode: bool = True
+    jwt_secret_key: str | None = None
+    jwt_access_token_minutes: int = Field(default=60, ge=1, le=1440)
+    demo_mode: bool = False
     github_webhook_secret: str | None = None
     feishu_feedback_webhook_url: str | None = None
     feedback_trace_base_url: str | None = None
     auto_sync_enabled: bool = True
     auto_sync_interval_seconds: int = 300
     auto_sync_limit: int | None = None
+    task_queue_mode: Literal["redis", "inprocess"] = "inprocess"
+    redis_url: str = "redis://localhost:6379/0"
+    task_queue_stale_after_seconds: int = 900
+    mcp_http_token: str | None = None
 
 
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_file_encoding="utf-8", extra="ignore")

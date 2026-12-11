@@ -2,14 +2,17 @@
 
 
 import asyncio
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import inspect, text
+from starlette.routing import Route
 
 from app.api.routes import (
     action_drafts,
+    auth,
     chat,
     ci,
     code_graph,
@@ -28,11 +31,14 @@ from app.api.routes import (
     webhooks,
     workspaces,
 )
+from app.mcp.http_server import MCPApplication, create_http_transport
+from app.services.mcp_client import close_shared_mcp_client
 from app.core.config import settings
-from app.db.models import Base
+from app.db.migrations import upgrade_database
 from app.db.session import engine
 from app.services.scheduler import periodic_repo_sync_loop
 from app.services.rag.vector_store import MilvusUnavailableError
+
 
 
 def _cors_origins() -> list[str]:
@@ -48,7 +54,17 @@ def _cors_origin_regex() -> str | None:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name, version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await _startup(app)
+        app.state.mcp_transport = create_http_transport()
+        try:
+            async with app.state.mcp_transport.run():
+                yield
+        finally:
+            await _shutdown(app)
+
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
     @app.exception_handler(MilvusUnavailableError)
     async def milvus_unavailable_handler(_request, exc: MilvusUnavailableError) -> JSONResponse:
@@ -74,6 +90,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
     app.include_router(feedback.router, prefix="/api/chat/feedback", tags=["chat_feedback"])
     app.include_router(action_drafts.router, prefix="/api/action-drafts", tags=["action_drafts"])
+    app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
     app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
     app.include_router(search.router, prefix="/api/search", tags=["search"])
     app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
@@ -83,95 +100,47 @@ def create_app() -> FastAPI:
     app.include_router(code_graph.router, prefix="/api", tags=["code_graph"])
     app.include_router(evaluations.router, prefix="/api/evals", tags=["evaluations"])
     app.include_router(webhooks.router, prefix="/api/webhooks", tags=["webhooks"])
+    app.router.routes.append(Route("/api/mcp", MCPApplication(), include_in_schema=False))
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "app": settings.app_name}
 
 
 
-    @app.on_event("startup")
-    async def create_demo_tables() -> None:
-
-        Base.metadata.create_all(bind=engine)
-        inspector = inspect(engine)
-        if "users" in inspector.get_table_names():
-            columns = {column["name"] for column in inspector.get_columns("users")}
-            if "role" not in columns:
-                with engine.begin() as connection:
-                    connection.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(80) DEFAULT 'owner'"))
-        if "repositories" in inspector.get_table_names():
-            columns = {column["name"] for column in inspector.get_columns("repositories")}
-            with engine.begin() as connection:
-                if "provider" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN provider VARCHAR(80) DEFAULT 'github'"))
-                if "api_base_url" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN api_base_url TEXT"))
-                if "clone_url" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN clone_url TEXT"))
-                if "local_path" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN local_path TEXT"))
-                if "checkout_mode" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN checkout_mode VARCHAR(80) DEFAULT 'managed'"))
-                if "github_token_encrypted" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN github_token_encrypted TEXT"))
-                if "sync_metadata" not in columns:
-                    connection.execute(text("ALTER TABLE repositories ADD COLUMN sync_metadata JSON"))
-        if "workflow_runs" in inspector.get_table_names():
-            columns = {column["name"] for column in inspector.get_columns("workflow_runs")}
-            if "jobs" not in columns:
-                with engine.begin() as connection:
-                    connection.execute(text("ALTER TABLE workflow_runs ADD COLUMN jobs JSON"))
-        for table_name in ["code_symbols", "code_relations"]:
-            if table_name in inspector.get_table_names():
-                columns = {column["name"] for column in inspector.get_columns(table_name)}
-                with engine.begin() as connection:
-                    if "pr_id" not in columns:
-                        connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN pr_id UUID"))
-                    if "pr_number" not in columns:
-                        connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN pr_number INTEGER"))
-        for table_name in ["chat_messages", "chat_sessions", "agent_runs", "evidence_items"]:
-            if table_name in inspector.get_table_names():
-                columns = {column["name"] for column in inspector.get_columns(table_name)}
-                if "conversation_id" not in columns:
-                    with engine.begin() as connection:
-                        connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN conversation_id UUID"))
-        for table_name in ["thread_memories", "conversation_memories"]:
-            if table_name in inspector.get_table_names():
-                columns = {column["name"] for column in inspector.get_columns(table_name)}
-                for column_name in ["facts", "tasks", "user_preferences", "repo_context", "citations"]:
-                    if column_name not in columns:
-                        with engine.begin() as connection:
-                            connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} JSON"))
-        if "documents" in inspector.get_table_names():
-            document_columns = {column["name"] for column in inspector.get_columns("documents")}
-            if "embedding" in document_columns:
-                with engine.begin() as connection:
-                    connection.execute(text("ALTER TABLE documents DROP COLUMN embedding"))
-        from app.db.session import SessionLocal
-        from app.services.conversations import backfill_all_default_conversations
-        from app.services.code_analysis import purge_legacy_code_documents
-        from app.services.rag.vector_store import delete_milvus_documents, milvus_runtime_status
-
-        db = SessionLocal()
-        try:
-            backfill_all_default_conversations(db)
-            if purge_legacy_code_documents(db):
-                db.commit()
-        finally:
-            db.close()
-        app.state.rag_vector_status = milvus_runtime_status()
-        delete_milvus_documents(source_types=["code_file"], strict=False)
-        if settings.auto_sync_enabled:
-            app.state.repo_sync_task = asyncio.create_task(periodic_repo_sync_loop())
-
-
-    @app.on_event("shutdown")
-    async def stop_background_tasks() -> None:
-        task = getattr(app.state, "repo_sync_task", None)
-        if task:
-            task.cancel()
-
     return app
+
+
+async def _startup(app: FastAPI) -> None:
+    started_at = datetime.now(UTC)
+    await asyncio.to_thread(upgrade_database, engine)
+    from app.db.session import SessionLocal
+    from app.services.conversations import backfill_all_default_conversations
+    from app.services.code_analysis import purge_legacy_code_documents
+    from app.services.rag.vector_store import delete_milvus_documents, milvus_runtime_status
+
+    db = SessionLocal()
+    try:
+        backfill_all_default_conversations(db)
+        if purge_legacy_code_documents(db):
+            db.commit()
+    finally:
+        db.close()
+    app.state.rag_vector_status = milvus_runtime_status()
+    delete_milvus_documents(source_types=["code_file"], strict=False)
+    if settings.task_queue_mode == "inprocess":
+        from app.services.task_worker import sweep_inprocess_orphans
+        await asyncio.to_thread(sweep_inprocess_orphans, before=started_at)
+    if settings.auto_sync_enabled:
+        app.state.repo_sync_task = asyncio.create_task(periodic_repo_sync_loop())
+
+
+async def _shutdown(app: FastAPI) -> None:
+    await close_shared_mcp_client()
+    task = getattr(app.state, "repo_sync_task", None)
+    if task:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = create_app()

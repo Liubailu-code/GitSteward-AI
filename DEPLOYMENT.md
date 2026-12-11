@@ -95,3 +95,29 @@ NEXT_TELEMETRY_DISABLED=1 npm run dev -- -p 3000
 2. **PostgreSQL 与 pgvector**：本项目数据模型不使用 pgvector 向量列（向量全部存于 Milvus），标准 Homebrew `postgresql@17` 即可完整运行。
 3. **本地 Embedding 模型**：已缓存于 `.data/hf-cache`，离线即可加载；如需使用 Apple Silicon MPS 加速可将 `.env` 中 `LOCAL_EMBEDDING_DEVICE` 设为 `mps`（默认 `cpu` 最稳定）。
 4. **Rerank 说明**：未配置阿里百炼 `RERANK_BASE_URL` / `DASHSCOPE_API_KEY` 时，系统自动回退到本地 `heuristic` 重排。
+
+## 登录和数据库迁移
+
+在 `.env` 设置独立的 `JWT_SECRET_KEY` 与 `TOKEN_ENCRYPTION_KEY`，每个至少 32 字节。用部署端的终端创建首个账户，密码通过交互提示输入。
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python scripts/manage_user.py --email owner@example.com --name Owner --role owner
+backend/.venv/bin/alembic upgrade head
+```
+
+后端启动时也会应用 Alembic 迁移。已有仓库令牌使用原加密密钥解密。如果此前使用占位密钥，保留旧库备份并使用新的独立密钥重新录入仓库令牌。GitHub Webhook 仅在配置相同的 HMAC 密钥后接受签名事件。
+
+## Redis 和 ARQ
+
+默认 InProcess 模式适用于单后端进程。使用 PostgreSQL 和 Redis 模式时，先启动 Redis，再给 API 与 Worker 设置相同的数据库连接、队列模式、Redis URL、模型及向量配置。API 与 Worker 应访问同一上传目录和仓库 checkout 目录。
+
+```bash
+docker compose --profile optional up -d postgres redis
+backend/.venv/bin/alembic upgrade head
+cd backend
+TASK_QUEUE_MODE=redis .venv/bin/arq app.services.task_worker.WorkerSettings
+```
+
+ARQ 在 Redis 中保留执行中的任务。Worker 异常退出后，其他 Worker 在执行租约过期后重试。默认执行超时为 30 分钟；旧任务回收定时检查数据库和 Redis，在没有可执行的排队记录时将过期文档、项目索引及评测标为中断。Redis 仅发布到回环接口，容器启用 AOF 并使用持久卷。独立部署应使用受控 Redis 实例。
+
+MCP Streamable HTTP 的配置与客户端示例见 [MCP 接入](docs/examples/mcp_clients.md)。

@@ -62,6 +62,8 @@ class PRReviewOutput(BaseModel):
     test_suggestions: list[str] = []
     files_need_attention: list[str] = []
     review_comments: list[str] = []
+    affected_callers: list[dict] = Field(default_factory=list)
+    missing_tests: list[dict] = Field(default_factory=list)
     confidence: float = Field(ge=0, le=1)
 
 

@@ -70,6 +70,8 @@ export EMBEDDING_MODEL="deterministic-demo"
 export EMBEDDING_DIMENSIONS="128"
 export AUTO_SYNC_ENABLED="false"
 export DEMO_MODE="true"
+export APP_ENV="development"
+export TASK_QUEUE_MODE="inprocess"
 export NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:${BACKEND_PORT}"
 export PYTHONPATH="${BACKEND_DIR}"
 
@@ -123,22 +125,23 @@ fi
   "${PYTHON}" "${ROOT}/scripts/seed_demo_data.py"
 )
 
-DEMO_REPO_ID="$(
-  "${PYTHON}" -c '
-import json, sys, urllib.request
-with urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/api/repos", timeout=5) as r:
-    repos = json.load(r)
-match = next((x["id"] for x in repos if x.get("full_name") == "gitsteward-demo/gitsteward-sample-api"), "")
-if not match:
-    raise SystemExit("没有找到初始化后的演示仓库。")
-print(match)
-' "${BACKEND_PORT}"
-)"
+"${PYTHON}" - "${BACKEND_PORT}" <<'PYTHON'
+import sys
+import httpx
 
-curl -fsS -X PATCH \
-  -H "Content-Type: application/json" \
-  -d '{"retrieval_method":"hybrid","score_threshold_enabled":false}' \
-  "http://127.0.0.1:${BACKEND_PORT}/api/rag/repositories/${DEMO_REPO_ID}/config" >/dev/null
+with httpx.Client(base_url=f"http://127.0.0.1:{sys.argv[1]}", timeout=10, trust_env=False) as client:
+    login = client.post("/api/auth/demo", json={"role": "owner"})
+    login.raise_for_status()
+    client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+    repos = client.get("/api/repos")
+    repos.raise_for_status()
+    repo = next(item for item in repos.json() if item["full_name"] == "gitsteward-demo/gitsteward-sample-api")
+    update = client.patch(
+        f"/api/rag/repositories/{repo['id']}/config",
+        json={"retrieval_method": "hybrid", "score_threshold_enabled": False},
+    )
+    update.raise_for_status()
+PYTHON
 
 (
   cd "${FRONTEND_DIR}"

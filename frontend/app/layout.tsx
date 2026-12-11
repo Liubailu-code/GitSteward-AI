@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "animate.css/animate.min.css";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
-import { ChatWorkspaceProvider } from "@/components/chat-workspace-provider";
+
 import { ThemeProvider } from "@/components/theme-provider";
 
 export const metadata: Metadata = {
@@ -15,9 +15,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-CN" suppressHydrationWarning>
       <body className="bg-background font-sans text-foreground antialiased">
         <ThemeProvider>
-          <ChatWorkspaceProvider>
-            <AppShell>{children}</AppShell>
-          </ChatWorkspaceProvider>
+          <AppShell>{children}</AppShell>
         </ThemeProvider>
       </body>
     </html>

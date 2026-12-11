@@ -1,6 +1,7 @@
 
 
 import re
+from functools import lru_cache
 from typing import Any
 
 
@@ -42,6 +43,7 @@ def _strong_query_signals(query: str) -> list[str]:
             any(marker in candidate for marker in ("_", ".", "/", "-"))
             or any(char.isdigit() for char in candidate)
             or candidate.endswith(("Error", "Exception"))
+            or bool(re.search(r"[a-z][A-Z][a-z]", candidate))
         ):
             signals.append(candidate.lower())
     return list(dict.fromkeys(signals))
@@ -51,25 +53,54 @@ def _strong_query_signals(query: str) -> list[str]:
 
 
 
-def _detect_conflict(items: list[dict[str, Any]]) -> dict[str, Any] | None:
-    high_confidence = [item for item in items if float(item.get("score") or 0.0) >= 0.6]
-    if len(high_confidence) < 2:
-        return None
-    texts = [(str(item.get("id") or item.get("source_id") or ""), _evidence_text(item)) for item in high_confidence]
-    for conflict_type, positive_markers, negative_markers in CONFLICT_POLARITIES:
-        negative_ids = [item_id for item_id, text in texts if any(marker in text for marker in negative_markers)]
-        positive_ids = [
-            item_id
-            for item_id, text in texts
-            if any(marker in text for marker in positive_markers)
-            and not any(marker in text for marker in negative_markers)
-        ]
-        if positive_ids and negative_ids and set(positive_ids) != set(negative_ids):
-            return {
-                "type": conflict_type,
-                "positive_evidence_ids": positive_ids,
-                "negative_evidence_ids": negative_ids,
-            }
+@lru_cache(maxsize=256)
+def _signal_pattern(signal: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![a-z0-9_])" + re.escape(signal) + r"(?![a-z0-9_])")
+
+
+def _matches_signal(signal: str, text: str) -> bool:
+    return bool(_signal_pattern(signal).search(text))
+
+
+def _detect_conflict(query: str, items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    version = r"(?<![a-z0-9])v\d+(?:\.\d+)*(?![a-z0-9])"
+    requested_versions = set(re.findall(version, query.lower()))
+    assertions: dict[tuple[str, str], dict[bool, set[str]]] = {}
+    for item in items:
+        if float(item.get("score") or 0.0) < 0.5:
+            continue
+        body = str(item.get("_raw_content") or item.get("snippet") or "")
+        item_id = str(item.get("source_id") or item.get("id") or "")
+        if not item_id:
+            continue
+        for sentence in re.split(r"[。！？!?\n]|(?<!\d)\.(?=\s|$)", body.lower()):
+            versions = set(re.findall(version, sentence))
+            if requested_versions and versions and requested_versions.isdisjoint(versions):
+                continue
+            for kind, positive, negative in CONFLICT_POLARITIES:
+                markers = sorted((*positive, *negative), key=len, reverse=True)
+                patterns = [
+                    r"(?<![a-z0-9_])" + re.escape(marker) + r"(?![a-z0-9_])" if marker.isascii() else re.escape(marker)
+                    for marker in markers
+                ]
+                pattern = "|".join(patterns)
+                matches = set(re.findall(pattern, sentence))
+                polarities = {match in positive for match in matches}
+                if len(polarities) != 1:
+                    continue
+                subject = re.sub(pattern, "", re.sub(version, "", sentence))
+                subject = re.sub(r"\W+", "", subject)
+                if not subject:
+                    continue
+                sides = assertions.setdefault((kind, subject), {True: set(), False: set()})
+                sides[polarities.pop()].add(item_id)
+    strong_signals = [signal for signal in _strong_query_signals(query) if not re.fullmatch(version, signal)]
+    for (kind, subject), sides in assertions.items():
+        if strong_signals and not any(re.sub(r"\W+", "", signal) in subject for signal in strong_signals):
+            continue
+        positive, negative = sides[True] - sides[False], sides[False] - sides[True]
+        if positive and negative:
+            return {"type": kind, "positive_evidence_ids": sorted(positive), "negative_evidence_ids": sorted(negative)}
     return None
 
 
@@ -107,7 +138,7 @@ def evaluate_answer_gate(
 
     signals = _strong_query_signals(query)
     evidence_text = "\n".join(_evidence_text(item) for item in items)
-    missing_signals = [signal for signal in signals if signal not in evidence_text]
+    missing_signals = [signal for signal in signals if not _matches_signal(signal, evidence_text)]
     if signals and len(missing_signals) == len(signals):
         return {
             **base,
@@ -117,7 +148,7 @@ def evaluate_answer_gate(
             "missing_signals": missing_signals,
         }
 
-    conflict = _detect_conflict(items)
+    conflict = _detect_conflict(query, items)
     if conflict:
         return {**base, "decision": "conflict", "reason": "高排名证据给出了相反结论", "conflict": conflict}
 
@@ -133,7 +164,7 @@ def evaluate_answer_gate(
         **base,
         "decision": "answer",
         "reason": "证据达到分数门槛，关键名称可以在候选中核对",
-        "matched_signals": [signal for signal in signals if signal in evidence_text],
+        "matched_signals": [signal for signal in signals if signal not in missing_signals],
     }
 
 

@@ -38,6 +38,7 @@ type AuditLog = {
 
 const statusVariant: Record<string, { label: string; variant: "warning" | "success" | "secondary" | "destructive" }> = {
   pending_confirmation: { label: "等待人工确认", variant: "warning" },
+  executing: { label: "执行中", variant: "warning" },
   executed: { label: "已确认并执行", variant: "success" },
   cancelled: { label: "已取消", variant: "secondary" },
   failed: { label: "执行失败", variant: "destructive" }

@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
-from app.db.models import ActionDraft, AgentRun, AgentTaskRun, AgentWorkflowRun, ChatMessage, Conversation, Issue, PullRequest, Repository, WorkflowRun
+from app.db.models import User, ActionDraft, AgentRun, AgentTaskRun, AgentWorkflowRun, ChatMessage, Conversation, Issue, PullRequest, Repository, WorkflowRun
 from app.db.concurrency import run_blocking
 from app.db.session import get_db
 from app.schemas.chat import ChatHistoryMessage, ChatPlanExecuteRequest, ChatRequest, ChatResponse, PromptRecommendationRequest, PromptRecommendationResponse
@@ -33,12 +33,12 @@ from app.services.chat_memory import ContextAssembler, EvidenceStore, MemoryTool
 from app.services.code_search import query_terms, search_checkout_code
 from app.services.conversations import ensure_conversation, touch_conversation
 from app.services.memory_hub import record_recall_event
-from app.services.mcp_client import StdioMcpClient
+from app.services.mcp_client import shared_mcp_client
 from app.services.rag.retrieval import search_similar_documents
 from app.services.rag.vector_store import add_document
 from app.schemas.workflow import WorkflowSpec, WorkflowTask, WorkflowTaskResult
 from app.services.skills import SkillRegistry, get_skill_registry
-from app.services.permissions import ensure_demo_user, write_audit_log
+from app.services.permissions import require_permission, write_audit_log
 from app.services.repository_health import repository_health_snapshot
 
 router = APIRouter()
@@ -91,7 +91,7 @@ WORKSPACE_TEXT_EXTENSIONS = {
 }
 
 
-@router.get("/workflow-runs")
+@router.get("/workflow-runs", dependencies=[Depends(require_permission("repo:read"))])
 async def list_workflow_runs(
     repo_id: uuid.UUID | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
@@ -148,7 +148,7 @@ async def list_workflow_runs(
 
 
 
-@router.get("/history", response_model=list[ChatHistoryMessage])
+@router.get("/history", response_model=list[ChatHistoryMessage], dependencies=[Depends(require_permission("repo:read"))])
 async def chat_history(
     repo_id: uuid.UUID = Query(...),
     conversation_id: uuid.UUID | None = Query(default=None),
@@ -1003,8 +1003,7 @@ def _persist_engineering_workflow(
 
 
 
-def _build_conversation_tools(repo: Repository | None, conversation: Conversation | None, db: Session) -> dict[str, Any]:
-    mcp_client = StdioMcpClient()
+def _build_conversation_tools(repo: Repository | None, conversation: Conversation | None, db: Session, user: User | None = None) -> dict[str, Any]:
 
     def agent_context(context: dict[str, Any]) -> dict[str, Any]:
         return {key: value for key, value in context.items() if key not in {"tools", "_skill_registry"}}
@@ -1037,7 +1036,7 @@ def _build_conversation_tools(repo: Repository | None, conversation: Conversatio
             title = conversation.title if conversation else "全局"
             result = {"content": [{"type": "text", "text": f"仓库：{label}\n会话：{title}\n\n{local.get('answer') or ''}"}]}
         else:
-            result = await mcp_client.call_tool(tool_name, arguments)
+            result = await shared_mcp_client().call_tool(tool_name, arguments)
         text_parts = [
             str(item.get("text") or "")
             for item in result.get("content", [])
@@ -1358,7 +1357,7 @@ def _build_conversation_tools(repo: Repository | None, conversation: Conversatio
             "send_report": "send_report",
             "write_back": "comment",
         }.get(action, action)
-        user = ensure_demo_user(db)
+        actor = user
         action_draft = ActionDraft(
             repo_id=repo.id,
             draft_type=draft_type,
@@ -1367,14 +1366,14 @@ def _build_conversation_tools(repo: Repository | None, conversation: Conversatio
             title=f"{draft_type} 草稿",
             content=str(safety.get("draft") or draft),
             risk_level=str(safety.get("risk_level") or "medium"),
-            created_by=user.id,
+            created_by=actor.id if actor else None,
             meta=metadata,
         )
         db.add(action_draft)
         db.flush()
         write_audit_log(
             db,
-            user=user,
+            user=actor,
             repo_id=repo.id,
             action="action_draft.create_from_chat",
             target_type=target_type,
@@ -1738,7 +1737,7 @@ async def _conversation_plan_execute_sse(payload: ChatPlanExecuteRequest, db: Se
 
 
 
-async def _conversation_response(payload: ChatRequest, db: Session) -> dict[str, Any]:
+async def _conversation_response(payload: ChatRequest, db: Session, user: User | None = None) -> dict[str, Any]:
     repo = _repo_or_404(db, payload.repo_id)
     conversation = ensure_conversation(db, repo.id, payload.conversation_id)
     db.commit()
@@ -1758,7 +1757,7 @@ async def _conversation_response(payload: ChatRequest, db: Session) -> dict[str,
         "compression_stats": assembled.compression_stats,
         "progressive_compaction": compaction_stats,
     }
-    context["tools"] = _build_conversation_tools(repo, conversation, db)
+    context["tools"] = _build_conversation_tools(repo, conversation, db, user)
     result = await ChatAgent().run({"message": payload.message}, context)
     run_id = uuid.uuid4()
     result["run_id"] = str(run_id)
@@ -1805,7 +1804,7 @@ async def _conversation_response(payload: ChatRequest, db: Session) -> dict[str,
 
 
 
-async def _conversation_sse(payload: ChatRequest, db: Session):
+async def _conversation_sse(payload: ChatRequest, db: Session, user: User | None = None):
     repo = _repo_or_404(db, payload.repo_id)
     conversation = ensure_conversation(db, repo.id, payload.conversation_id)
 
@@ -1829,7 +1828,7 @@ async def _conversation_sse(payload: ChatRequest, db: Session):
         "compression_stats": assembled.compression_stats,
         "progressive_compaction": compaction_stats,
     }
-    context["tools"] = _build_conversation_tools(repo, conversation, db)
+    context["tools"] = _build_conversation_tools(repo, conversation, db, user)
     try:
 
         async for event in ChatAgent().run_stream({"message": payload.message}, context):
@@ -1914,7 +1913,7 @@ async def _conversation_sse(payload: ChatRequest, db: Session):
         yield encode_sse(failed_event)
 
 
-@router.post("/plan")
+@router.post("/plan", dependencies=[Depends(require_permission("agent:run"))])
 async def chat_plan(payload: ChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     try:
         return await _conversation_plan(payload, db)
@@ -1922,22 +1921,22 @@ async def chat_plan(payload: ChatRequest, db: Session = Depends(get_db)) -> dict
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.post("/plan/execute/stream")
+@router.post("/plan/execute/stream", dependencies=[Depends(require_permission("agent:run"))])
 async def chat_plan_execute_stream(payload: ChatPlanExecuteRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     return StreamingResponse(_conversation_plan_execute_sse(payload, db), media_type="text/event-stream")
 
 
 @router.post("", response_model=ChatResponse)
-async def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    return await _conversation_response(payload, db)
+async def chat(payload: ChatRequest, db: Session = Depends(get_db), user: User = Depends(require_permission("agent:run"))) -> dict[str, Any]:
+    return await _conversation_response(payload, db, user)
 
 
 @router.post("/stream")
-async def chat_stream(payload: ChatRequest, db: Session = Depends(get_db)) -> StreamingResponse:
-    return StreamingResponse(_conversation_sse(payload, db), media_type="text/event-stream")
+async def chat_stream(payload: ChatRequest, db: Session = Depends(get_db), user: User = Depends(require_permission("agent:run"))) -> StreamingResponse:
+    return StreamingResponse(_conversation_sse(payload, db, user), media_type="text/event-stream")
 
 
-@router.post("/recommendations", response_model=PromptRecommendationResponse)
+@router.post("/recommendations", response_model=PromptRecommendationResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def prompt_recommendations(payload: PromptRecommendationRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     repo = _repo_or_404(db, payload.repo_id)
     issues, prs, runs = _repo_payload(repo.id, db)

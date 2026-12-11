@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import re
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from sqlalchemy.orm import Session
@@ -12,6 +13,8 @@ from app.db.session import SessionLocal
 from app.schemas.repos import RepoSyncRequest
 from app.services.repos_sync import sync_repository_by_id
 
+from app.services.task_queue import enqueue
+
 router = APIRouter()
 
 
@@ -20,13 +23,13 @@ router = APIRouter()
 
 
 def verify_signature(body: bytes, signature: str | None) -> None:
-    if not settings.github_webhook_secret:
-        return
-    if not signature or not signature.startswith("sha256="):
-        raise HTTPException(status_code=401, detail="缺少 GitHub webhook 签名")
-    expected = hmac.new(settings.github_webhook_secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-    actual = signature.removeprefix("sha256=")
-    if not hmac.compare_digest(expected, actual):
+    secret = (settings.github_webhook_secret or "").strip()
+    if not secret or secret.startswith("change-me"):
+        raise HTTPException(status_code=503, detail="GitHub webhook 密钥尚未配置")
+    if not signature or not re.fullmatch(r"sha256=[0-9a-f]{64}", signature):
+        raise HTTPException(status_code=401, detail="缺少有效的 GitHub webhook 签名")
+    expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature.removeprefix("sha256=")):
         raise HTTPException(status_code=401, detail="GitHub webhook 签名无效")
 
 
@@ -61,7 +64,7 @@ async def github_webhook(
         return {"accepted": False, "reason": f"{full_name} is not connected"}
 
     if x_github_event in {"issues", "pull_request", "workflow_run", "push", "check_suite", "check_run"}:
-        background_tasks.add_task(sync_repository_by_id, repo.id, RepoSyncRequest(limit=settings.auto_sync_limit))
+        await enqueue(background_tasks, sync_repository_by_id, repo.id, RepoSyncRequest(limit=settings.auto_sync_limit))
         return {"accepted": True, "event": x_github_event, "repo_id": str(repo.id), "action": "sync_scheduled"}
 
     return {"accepted": True, "event": x_github_event, "repo_id": str(repo.id), "action": "ignored"}

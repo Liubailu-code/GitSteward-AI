@@ -18,11 +18,15 @@ from app.db.session import get_db
 from app.db.concurrency import run_blocking
 from app.schemas.repos import RepoConnectRequest, RepoConnectResponse, RepoResponse, RepoSyncRequest, RepoSyncResponse
 from app.core.config import settings
-from app.core.security import encrypt_token
+from app.core.security import encrypt_token, valid_token_encryption_key
 from app.services.github.client import GitHubClient
 from app.services.code_analysis import sync_repository_code_analysis_by_id
 from app.services.rag.vector_store import delete_milvus_documents
 from app.services.repos_sync import sync_repository
+
+from app.services.permissions import require_permission
+
+from app.services.task_queue import enqueue
 
 router = APIRouter()
 
@@ -168,7 +172,7 @@ def _clone_target_from_parent(raw_parent: str, repo_name: str) -> Path:
 
 
 
-@router.post("/connect", response_model=RepoConnectResponse)
+@router.post("/connect", response_model=RepoConnectResponse, dependencies=[Depends(require_permission("settings:manage"))])
 async def connect_repo(payload: RepoConnectRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)) -> RepoConnectResponse:
     local_path = _clean_text(payload.local_path)
     clone_parent_dir = _clean_text(payload.clone_parent_dir)
@@ -176,6 +180,8 @@ async def connect_repo(payload: RepoConnectRequest, background_tasks: Background
     repo_name = _clean_text(payload.repo)
     requested_provider = payload.provider or "github"
     token = payload.token or payload.github_token
+    if token and not valid_token_encryption_key(settings.token_encryption_key):
+        raise HTTPException(status_code=503, detail="请先配置仓库令牌加密密钥")
     checkout_path: Path | None = None
     checkout_mode = "managed"
     remote_info: GitRemoteInfo | None = None
@@ -250,9 +256,9 @@ async def connect_repo(payload: RepoConnectRequest, background_tasks: Background
                 limit=payload.initial_sync_limit,
             ),
         )
-        background_tasks.add_task(sync_repository_code_analysis_by_id, repo.id)
+        await enqueue(background_tasks, sync_repository_code_analysis_by_id, repo.id)
     elif fallback_message:
-        background_tasks.add_task(sync_repository_code_analysis_by_id, repo.id)
+        await enqueue(background_tasks, sync_repository_code_analysis_by_id, repo.id)
     return RepoConnectResponse(
         repo_id=repo.id,
         full_name=repo.full_name,
@@ -278,7 +284,7 @@ async def connect_repo(payload: RepoConnectRequest, background_tasks: Background
     )
 
 
-@router.get("", response_model=list[RepoResponse])
+@router.get("", response_model=list[RepoResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_repos(db: Session = Depends(get_db)) -> list[Repository]:
     return (
         db.query(Repository)
@@ -291,7 +297,7 @@ async def list_repos(db: Session = Depends(get_db)) -> list[Repository]:
 
 
 
-@router.post("/{repo_id}/sync", response_model=RepoSyncResponse)
+@router.post("/{repo_id}/sync", response_model=RepoSyncResponse, dependencies=[Depends(require_permission("repo:sync"))])
 async def sync_repo(
     repo_id: UUID,
     payload: RepoSyncRequest,
@@ -305,11 +311,11 @@ async def sync_repo(
     result = await sync_repository(db, repo, payload)
     if result.status == "failed":
         response.status_code = 502
-    background_tasks.add_task(sync_repository_code_analysis_by_id, repo.id)
+    await enqueue(background_tasks, sync_repository_code_analysis_by_id, repo.id)
     return result
 
 
-@router.post("/{repo_id}/select")
+@router.post("/{repo_id}/select", dependencies=[Depends(require_permission("repo:read"))])
 async def select_repo(repo_id: UUID, db: Session = Depends(get_db)) -> dict:
     repo = db.get(Repository, repo_id)
     if repo is None:
@@ -324,7 +330,7 @@ async def select_repo(repo_id: UUID, db: Session = Depends(get_db)) -> dict:
 
 
 
-@router.delete("/{repo_id}")
+@router.delete("/{repo_id}", dependencies=[Depends(require_permission("settings:manage"))])
 async def delete_repo(repo_id: UUID, db: Session = Depends(get_db)) -> dict:
     repo = db.get(Repository, repo_id)
     if repo is None:
@@ -477,7 +483,7 @@ async def delete_repo(repo_id: UUID, db: Session = Depends(get_db)) -> dict:
 
 
 
-@router.get("/{repo_id}/sync-status")
+@router.get("/{repo_id}/sync-status", dependencies=[Depends(require_permission("repo:read"))])
 async def sync_status(repo_id: UUID, db: Session = Depends(get_db)) -> dict:
     repo = db.get(Repository, repo_id)
     if repo is None:

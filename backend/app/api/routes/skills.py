@@ -1,9 +1,10 @@
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.schemas.skills import McpRuntimeResponse, McpToolResponse, SkillListResponse, SkillManifestResponse, SkillResponse
-from app.services.mcp_client import McpClientError, StdioMcpClient
+from app.services.mcp_client import McpClientError, shared_mcp_client
 from app.services.skills import get_skill_registry
+from app.services.permissions import require_permission
 
 router = APIRouter()
 
@@ -17,15 +18,15 @@ def _skill_response(skill, include_instructions: bool = False) -> SkillResponse:
 
 
 @router.get("", response_model=SkillListResponse)
-async def list_skills() -> SkillListResponse:
+async def list_skills(_user=Depends(require_permission("repo:read"))) -> SkillListResponse:
     registry = get_skill_registry()
     return SkillListResponse(skills=[_skill_response(skill) for skill in registry.list_skills()])
 
 
 @router.get("/mcp-status", response_model=McpRuntimeResponse)
-async def get_mcp_status() -> McpRuntimeResponse:
+async def get_mcp_status(_user=Depends(require_permission("repo:read"))) -> McpRuntimeResponse:
     try:
-        inspection = await StdioMcpClient().inspect_server()
+        inspection = await shared_mcp_client().inspect_server()
     except (McpClientError, OSError) as exc:
         raise HTTPException(status_code=503, detail=f"MCP Server 验证失败：{exc}") from exc
 
@@ -50,7 +51,7 @@ async def get_mcp_status() -> McpRuntimeResponse:
 
 
 @router.get("/{skill_name}", response_model=SkillResponse)
-async def get_skill(skill_name: str) -> SkillResponse:
+async def get_skill(skill_name: str, _user=Depends(require_permission("repo:read"))) -> SkillResponse:
     registry = get_skill_registry()
     skill = registry.get_skill(skill_name)
     if skill is None:

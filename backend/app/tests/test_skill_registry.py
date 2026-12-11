@@ -176,7 +176,8 @@ def test_skill_registry_annotates_entrypoint_tool_calls() -> None:
 
 @pytest.mark.asyncio
 async def test_stdio_mcp_client_inspects_real_server_and_tools() -> None:
-    inspection = await StdioMcpClient().inspect_server()
+    async with StdioMcpClient() as client:
+        inspection = await client.inspect_server()
 
     assert inspection["initialize"]["serverInfo"] == {"name": "gitsteward-memory-mcp", "version": "0.1.0"}
     assert inspection["initialize"]["protocolVersion"] == "2024-11-05"

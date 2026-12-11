@@ -20,8 +20,9 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes import repos
 from app.api.routes.chat import _build_conversation_tools, _build_engineering_workflow_runtime, _engineering_workflow_response, _persist_engineering_workflow
 from app.core.config import settings
-from app.db.models import AgentWorkflowRun, Base, Issue, PRFile, PRReviewComment, Repository, WorkflowRun
+from app.db.models import AgentWorkflowRun, Base, Issue, PRFile, PRReviewComment, Repository, WorkflowRun, User
 from app.db.session import get_db
+from app.services.permissions import current_user
 from app.schemas.repos import RepoSyncRequest
 from app.schemas.workflow import WorkflowClaim, WorkflowSpec, WorkflowTask
 from app.services.agents.workflow_orchestrator import WorkflowOrchestrator
@@ -349,6 +350,7 @@ def test_sync_api_exposes_persisted_failure_and_complete_pagination(github_serve
     app = FastAPI()
     app.include_router(repos.router, prefix="/api/repos")
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[current_user] = lambda: User(role="maintainer")
 
     async def no_code_analysis(*_args):
         pass

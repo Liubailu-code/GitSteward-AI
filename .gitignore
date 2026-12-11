@@ -48,3 +48,10 @@ devflow_demo.db
 Thumbs.db
 .idea/
 .vscode/
+
+# Local notes, exports and benchmark outputs
+/课程内容/
+/benchmarks-output/
+
+# Local IDE MCP configuration may include a bearer token.
+/.cursor/mcp.json

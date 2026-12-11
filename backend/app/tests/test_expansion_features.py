@@ -16,7 +16,7 @@ from app.api.routes.code_graph import search_code_graph
 from app.api.routes.pull_requests import _augment_pr_context_with_snapshot, _build_pr_analysis_context
 from app.api.routes.workspaces import create_workspace, multi_repo_report
 from app.core.config import settings
-from app.db.models import Base, CodeRelation, CodeSymbol, Issue, PRFile, PRReviewComment, PullRequest, Repository, User, WorkflowRun
+from app.db.models import ActionDraft, Base, CodeRelation, CodeSymbol, Issue, PRFile, PRReviewComment, PullRequest, Repository, User, WorkflowRun
 from app.schemas.action_drafts import ActionDraftCreateRequest
 from app.schemas.workspaces import MultiRepoReportRequest, WorkspaceCreateRequest
 from app.services.code_analysis import _sync_code_graph
@@ -67,6 +67,7 @@ async def test_send_report_action_draft_confirm_records_execution() -> None:
 @pytest.mark.asyncio
 async def test_multi_repo_report_aggregates_workspace_repositories(monkeypatch) -> None:
     monkeypatch.setattr(settings, "milvus_enabled", False)
+    monkeypatch.setattr(settings, "llm_api_key", None)
     reset_milvus_store_cache()
     db = _db_session()
     user = _user(db)
@@ -83,6 +84,7 @@ async def test_multi_repo_report_aggregates_workspace_repositories(monkeypatch) 
             workspace_id=workspace.id,
             start_date=datetime.now(timezone.utc).date(),
             end_date=datetime.now(timezone.utc).date(),
+            create_send_draft=True,
         ),
         db=db,
         user=user,
@@ -93,6 +95,7 @@ async def test_multi_repo_report_aggregates_workspace_repositories(monkeypatch) 
     assert result["metrics"]["open_prs"] == 1
     assert result["metrics"]["failed_ci"] == 1
     assert "多仓库研发周报" in result["report_markdown"]
+    assert db.get(ActionDraft, result["draft_id"]).status == "pending_confirmation"
 
 
 @pytest.mark.asyncio

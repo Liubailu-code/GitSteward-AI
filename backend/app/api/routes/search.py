@@ -6,12 +6,13 @@ from app.db.models import Repository
 from app.db.session import get_db
 from app.schemas.search import SearchRequest, SearchResponse
 from app.services.rag.retrieval import search_similar_documents
+from app.services.permissions import require_permission
 
 router = APIRouter()
 
 
 @router.post("", response_model=SearchResponse)
-async def semantic_search(payload: SearchRequest, db: Session = Depends(get_db)) -> SearchResponse:
+async def semantic_search(payload: SearchRequest, db: Session = Depends(get_db), _user=Depends(require_permission("repo:read"))) -> SearchResponse:
     repo = db.get(Repository, payload.repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail="未找到仓库")

@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 
 from app.api.routes import feedback as feedback_routes
-from app.db.models import AgentRun, Base, ChatFeedback, ChatMessage, ChatSession, Conversation, Repository
+from app.db.models import AgentRun, Base, ChatFeedback, ChatMessage, ChatSession, Conversation, Repository, User
 from app.schemas.feedback import ChatFeedbackCreate, ChatFeedbackReview
 
 
@@ -81,6 +81,9 @@ def _feedback_fixture(db):
 async def test_negative_feedback_persists_notifies_and_traces(monkeypatch):
     db = _db_session()
     repo, conversation, assistant_message, run_id = _feedback_fixture(db)
+    actor = User(name="Feedback author", role="developer")
+    db.add(actor)
+    db.flush()
     notifications = []
 
     async def fake_notification(**kwargs):
@@ -97,7 +100,7 @@ async def test_negative_feedback_persists_notifies_and_traces(monkeypatch):
             reason="inaccurate",
             comment="真正失败的是类型检查。",
         ),
-        db,
+        db, actor,
     )
 
     assert result.run_id == run_id
@@ -130,6 +133,9 @@ async def test_negative_feedback_persists_notifies_and_traces(monkeypatch):
 async def test_feedback_is_idempotent_per_assistant_message(monkeypatch):
     db = _db_session()
     repo, conversation, assistant_message, _run_id = _feedback_fixture(db)
+    actor = User(name="Feedback author", role="developer")
+    db.add(actor)
+    db.flush()
     notifications = []
 
     async def fake_notification(**kwargs):
@@ -143,8 +149,8 @@ async def test_feedback_is_idempotent_per_assistant_message(monkeypatch):
         assistant_message_id=assistant_message.id,
         rating="unhelpful",
     )
-    first = await feedback_routes.create_feedback(payload, db)
-    second = await feedback_routes.create_feedback(payload, db)
+    first = await feedback_routes.create_feedback(payload, db, actor)
+    second = await feedback_routes.create_feedback(payload, db, actor)
 
     assert first.id == second.id
     assert db.query(ChatFeedback).count() == 1
@@ -157,7 +163,7 @@ async def test_feedback_is_idempotent_per_assistant_message(monkeypatch):
             assistant_message_id=assistant_message.id,
             rating="helpful",
         ),
-        db,
+        db, actor,
     )
     assert helpful.rating == "helpful"
     assert helpful.reason is None

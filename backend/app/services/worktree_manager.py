@@ -5,7 +5,6 @@
 import json
 import shutil
 import subprocess
-import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,10 +16,7 @@ from app.core.config import settings
 from app.core.security import decrypt_token
 from app.db.models import CodeRelation, CodeSymbol, PullRequest, Repository
 from app.services.code_analysis import _git_text, _sync_checkout, _sync_code_graph
-
-_SNAPSHOT_LOCKS: dict[str, threading.Lock] = {}
-_SNAPSHOT_LOCKS_GUARD = threading.Lock()
-
+from app.services.repository_mutex import repository_mutex
 
 def _checkout_root() -> Path:
     root = Path(settings.repo_checkout_dir)
@@ -28,15 +24,6 @@ def _checkout_root() -> Path:
         root = Path.cwd() / root
     root.mkdir(parents=True, exist_ok=True)
     return root.resolve()
-
-
-def _snapshot_lock(key: str) -> threading.Lock:
-    with _SNAPSHOT_LOCKS_GUARD:
-        lock = _SNAPSHOT_LOCKS.get(key)
-        if lock is None:
-            lock = threading.Lock()
-            _SNAPSHOT_LOCKS[key] = lock
-        return lock
 
 
 def _run_git(args: list[str], cwd: Path) -> str:
@@ -118,9 +105,7 @@ def _snapshot_response(
 
 def prepare_pr_worktree(db: Session, repo: Repository, pr: PullRequest) -> dict[str, Any]:
     """Prepare a PR branch snapshot for live search and refresh its code graph."""
-    lock_key = f"{repo.id}:{pr.id}"
-    lock = _snapshot_lock(lock_key)
-    with lock:
+    with repository_mutex("checkout", repo.id):
         if (repo.checkout_mode or "managed") == "local":
             return _snapshot_response(status="unsupported", message="本地仓库模式不自动创建或删除 PR 分支快照。", pr=pr, fallback=repo.local_path)
         if not pr.head_branch:
@@ -177,6 +162,11 @@ def prepare_pr_worktree(db: Session, repo: Repository, pr: PullRequest) -> dict[
 
 
 def cleanup_pr_snapshots(db: Session, repo: Repository, *, max_age_hours: int = 168) -> dict[str, Any]:
+    with repository_mutex("checkout", repo.id):
+        return _cleanup_pr_snapshots(db, repo, max_age_hours=max_age_hours)
+
+
+def _cleanup_pr_snapshots(db: Session, repo: Repository, *, max_age_hours: int) -> dict[str, Any]:
     root = _checkout_root() / "worktrees" / str(repo.id)
     if not root.exists():
         return {"removed": 0, "paths": []}

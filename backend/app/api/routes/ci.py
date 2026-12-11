@@ -21,6 +21,8 @@ from app.services.rag.indexing import sanitize_ci_log
 from app.services.rag.retrieval import search_similar_documents
 from app.services.worktree_manager import prepare_pr_worktree
 
+from app.services.permissions import require_permission
+
 router = APIRouter()
 
 PROJECT_DOC_TYPES = {"knowledge_file", "memory_note", "project_doc"}
@@ -507,12 +509,12 @@ async def _ci_analysis_sse(run_id: UUID, conversation_id: UUID | None, db: Sessi
         yield _encode_sse("error", {"message": f"分析失败：{exc}"})
 
 
-@router.get("/repos/{repo_id}/workflow-runs", response_model=list[WorkflowRunResponse])
+@router.get("/repos/{repo_id}/workflow-runs", response_model=list[WorkflowRunResponse], dependencies=[Depends(require_permission("repo:read"))])
 async def list_workflow_runs(repo_id: UUID, db: Session = Depends(get_db)) -> list[WorkflowRun]:
     return db.query(WorkflowRun).filter(WorkflowRun.repo_id == repo_id).order_by(WorkflowRun.created_at.desc()).all()
 
 
-@router.get("/workflow-runs/{run_id}", response_model=WorkflowRunResponse)
+@router.get("/workflow-runs/{run_id}", response_model=WorkflowRunResponse, dependencies=[Depends(require_permission("repo:read"))])
 async def get_workflow_run(run_id: UUID, db: Session = Depends(get_db)) -> WorkflowRun:
     run = db.get(WorkflowRun, run_id)
     if run is None:
@@ -520,7 +522,7 @@ async def get_workflow_run(run_id: UUID, db: Session = Depends(get_db)) -> Workf
     return run
 
 
-@router.get("/workflow-runs/{run_id}/failed-jobs")
+@router.get("/workflow-runs/{run_id}/failed-jobs", dependencies=[Depends(require_permission("repo:read"))])
 async def get_failed_jobs(run_id: UUID, db: Session = Depends(get_db)) -> dict:
     run = db.get(WorkflowRun, run_id)
     if run is None:
@@ -536,7 +538,7 @@ async def get_failed_jobs(run_id: UUID, db: Session = Depends(get_db)) -> dict:
     return {"run_id": str(run.id), "workflow": run.name, "failed_jobs": failed_jobs}
 
 
-@router.post("/workflow-runs/{run_id}/analyze", response_model=CIAnalysisResponse)
+@router.post("/workflow-runs/{run_id}/analyze", response_model=CIAnalysisResponse, dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_workflow_run(
     run_id: UUID,
     conversation_id: UUID | None = Query(default=None),
@@ -555,7 +557,7 @@ async def analyze_workflow_run(
     return CIAnalysisResponse(analysis_id=analysis.id, result=result)
 
 
-@router.post("/workflow-runs/{run_id}/analyze/stream")
+@router.post("/workflow-runs/{run_id}/analyze/stream", dependencies=[Depends(require_permission("agent:run"))])
 async def analyze_workflow_run_stream(
     run_id: UUID,
     conversation_id: UUID | None = Query(default=None),
