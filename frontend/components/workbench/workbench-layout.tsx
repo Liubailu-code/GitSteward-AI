@@ -3,6 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
+import { useChatWorkspaceState } from "@/components/chat-workspace-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -15,10 +16,10 @@ type Side = "projects" | "inspector";
 export function useWorkbenchLayout() {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [projectDock, setProjectDock] = useState(true);
-  const [inspectorDock, setInspectorDock] = useState(true);
+  const [projectDock, setProjectDock] = useChatWorkspaceState("projectDock", true);
+  const [inspectorDock, setInspectorDock] = useChatWorkspaceState("inspectorDock", true);
   const [drawer, setDrawer] = useState<Side | null>(null);
-  const [preferredWidth, setPreferredWidth] = useState(DEFAULT_INSPECTOR_WIDTH);
+  const [preferredWidth, setPreferredWidth] = useChatWorkspaceState("inspectorWidth", DEFAULT_INSPECTOR_WIDTH);
 
   useLayoutEffect(() => {
     const node = root.current;
@@ -61,8 +62,13 @@ export function useWorkbenchLayout() {
   }
 
   function toggle(side: Side) {
-    if (side === "projects" && projectsFit) setProjectDock(!projectDock);
-    else if (side === "inspector" && inspectorFits) setInspectorDock(!inspectorDock);
+    if (side === "projects" && projectsFit) {
+      // Closing projects should give the space to the conversation, not open the other panel.
+      if (projectVisible && !inspectorFits && width >= MIN_READING_WIDTH + MIN_INSPECTOR_WIDTH) {
+        setInspectorDock(false);
+      }
+      setProjectDock(!projectDock);
+    } else if (side === "inspector" && inspectorFits) setInspectorDock(!inspectorDock);
     else setDrawer(drawer === side ? null : side);
   }
 

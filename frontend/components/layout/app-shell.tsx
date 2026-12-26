@@ -69,19 +69,17 @@ function MobileNavigation({ active }: { active: string }) {
 
 function WorkbenchShell({ children, account }: { children: ReactNode; account: ReactNode }) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
-  const workbench = pathname === "/" || pathname === "/rag";
-  const compact = workbench || collapsed;
-  const fullWidth = workbench || pathname.startsWith("/knowledge/");
+  const [compact, setCompact] = useState(true);
+  const fullWidth = pathname === "/" || pathname === "/rag" || pathname.startsWith("/knowledge/");
   const active = currentDestination(pathname);
-  const toggleLabel = collapsed ? "展开侧栏" : "收起侧栏";
+  const toggleLabel = compact ? "展开主导航" : "收起主导航";
 
   return (
     <div className="gs-app flex min-h-dvh w-full text-foreground">
       <a href="#main-content" className="sr-only z-50 focus:not-sr-only focus:fixed focus:left-3 focus:top-2 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground">
         跳到主内容
       </a>
-      <aside className={cn("gs-rail sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-border lg:flex", compact ? "w-16" : "w-56")}>
+      <aside id="desktop-navigation" className={cn("gs-rail sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-border lg:flex", compact ? "w-16" : "w-56")}>
         <div className={cn("flex h-[52px] shrink-0 items-center border-b border-border", compact ? "justify-center" : "px-4")}>
           <Brand compact={compact} />
         </div>
@@ -92,12 +90,10 @@ function WorkbenchShell({ children, account }: { children: ReactNode; account: R
         <header className="gs-top sticky top-0 z-20 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border px-2 sm:px-4">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <MobileNavigation active={active.href} />
-            {!workbench && (
-              <Button variant="ghost" size="icon" className="hidden shrink-0 lg:inline-flex" title={toggleLabel}
-                aria-label={toggleLabel} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
-                {collapsed ? <PanelLeftOpen className="size-[17px]" /> : <PanelLeftClose className="size-[17px]" />}
-              </Button>
-            )}
+            <Button variant="ghost" size="icon" className="hidden shrink-0 lg:inline-flex" title={toggleLabel}
+              aria-label={toggleLabel} aria-controls="desktop-navigation" aria-expanded={!compact} onClick={() => setCompact(value => !value)}>
+              {compact ? <PanelLeftOpen className="size-[17px]" /> : <PanelLeftClose className="size-[17px]" />}
+            </Button>
             <span className="hidden items-center gap-2 whitespace-nowrap text-sm text-muted-foreground sm:inline-flex">
               {compact ? "GitSteward AI" : active.section}
               <ChevronRight aria-hidden="true" className="size-3.5" />

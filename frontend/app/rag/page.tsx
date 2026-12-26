@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BookOpen, Database, FileSearch, LoaderCircle, Search, Trash2, X } from "lucide-react";
 
 import { useChatWorkspaceState } from "@/components/chat-workspace-provider";
@@ -71,7 +71,7 @@ function Studio({ repoId, repos, onSelect }: {
   const [panel, setPanel] = useState<Panel>({ type: "library" });
   const [wide, setWide] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useChatWorkspaceState("rag:collapsed", false);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
   const scroll = useRef<HTMLDivElement>(null);
@@ -79,7 +79,7 @@ function Studio({ repoId, repos, onSelect }: {
   const composing = useRef(false);
   const panelRevision = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
     const update = () => {
       setWide(media.matches);
