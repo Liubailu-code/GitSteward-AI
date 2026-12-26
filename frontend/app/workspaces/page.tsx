@@ -1,18 +1,18 @@
 "use client";
 
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, FileBarChart2, Layers, Plus } from "lucide-react";
-
-import { apiGet, apiPost } from "@/lib/api";
-import type { Repository } from "@/lib/types";
+import { ArrowRight, Check, Copy, FileBarChart2, FolderGit2, Layers, Plus, RefreshCw } from "lucide-react";
+import { useCurrentUser } from "@/components/layout/auth-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle, PageTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/feedback";
+import { AlertBanner, EmptyState } from "@/components/ui/feedback";
 import { Input, Select } from "@/components/ui/input";
 import { MarkdownMessage } from "@/components/workbench/chat-widgets";
+import { apiGet, apiPost } from "@/lib/api";
+import type { Repository } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type Workspace = {
   id: string;
@@ -24,262 +24,284 @@ type Workspace = {
 type MultiRepoReport = {
   report_markdown: string;
   metrics: Record<string, number>;
-  repo_summaries: Array<Record<string, unknown>>;
+  repo_summaries: Array<{ repo_id: string; repo_name: string; risk_level: string }>;
   draft_id?: string | null;
 };
 
-function toDateInput(date: Date) {
-  return date.toISOString().slice(0, 10);
+function failureMessage(error: unknown) {
+  return error instanceof Error && error.message !== "Failed to fetch" ? error.message : "服务连接失败，请稍后重试。";
+}
+
+function ReportView({ report }: { report: MultiRepoReport }) {
+  const [raw, setRaw] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const reset = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(reset);
+  }, [copied]);
+
+  async function copy() {
+    setError("");
+    try {
+      await navigator.clipboard.writeText(report.report_markdown);
+      setCopied(true);
+    } catch {
+      setRaw(true);
+      setError("浏览器未允许复制，请选中下方 Markdown 原文后手动复制。");
+    }
+  }
+
+  const highRisk = report.repo_summaries.filter((item) => item.risk_level === "high");
+  // The server attaches the draft to the first returned repository, not the first checked box.
+  const repoId = report.repo_summaries[0]?.repo_id;
+  const query = new URLSearchParams();
+  if (report.draft_id) query.set("draft_id", report.draft_id);
+  if (repoId) query.set("repo_id", repoId);
+  return (
+    <div className="gs-enter min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="周报视图" className="flex gap-1 rounded-lg bg-muted p-1">
+          <Button variant={raw ? "ghost" : "outline"} size="sm" aria-pressed={!raw} onClick={() => setRaw(false)}>排版预览</Button>
+          <Button variant={raw ? "outline" : "ghost"} size="sm" aria-pressed={raw} onClick={() => setRaw(true)}>Markdown 原文</Button>
+        </div>
+        <Button size="sm" variant="outline" onClick={copy}>
+          {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
+          <span role="status">{copied ? "已复制" : "复制原文"}</span>
+        </Button>
+      </div>
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
+      {report.draft_id && (
+        <AlertBanner tone="success">
+          已生成待确认的周报草稿，未外发。
+          <Link className="inline-flex items-center gap-1 underline" href={"/action-drafts?" + query.toString()}>
+            查看草稿<ArrowRight className="size-3.5" />
+          </Link>
+        </AlertBanner>
+      )}
+      {highRisk.length > 0 && (
+        <AlertBanner tone="warning" title={highRisk.length + " 个高风险仓库"}>
+          {highRisk.map((item) => item.repo_name).join("、")}
+        </AlertBanner>
+      )}
+      {raw ? (
+        <pre className="max-h-[65dvh] overflow-auto rounded-lg bg-muted p-4 font-mono text-[13px] leading-6">{report.report_markdown}</pre>
+      ) : (
+        <div className="min-w-0 border-t pt-5 text-[15px] leading-7"><MarkdownMessage content={report.report_markdown} /></div>
+      )}
+    </div>
+  );
 }
 
 export default function WorkspacesPage() {
-  const today = useMemo(() => new Date(), []);
-  const start = useMemo(() => {
-    const value = new Date(today);
-    value.setDate(value.getDate() - 6);
-    return value;
-  }, [today]);
+  const user = useCurrentUser();
+  const canCreate = user?.role === "owner";
+  const canGenerate = user && user.role !== "viewer";
   const [repos, setRepos] = useState<Repository[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [name, setName] = useState("研发团队");
+  const [name, setName] = useState("");
   const [selectedRepos, setSelectedRepos] = useState<string[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
-  const [startDate, setStartDate] = useState(toDateInput(start));
-  const [endDate, setEndDate] = useState(toDateInput(today));
+  const [startDate, setStartDate] = useState(() => new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [createSendDraft, setCreateSendDraft] = useState(false);
   const [report, setReport] = useState<MultiRepoReport | null>(null);
-  const [viewMode, setViewMode] = useState<"preview" | "raw">("preview");
-  const [copied, setCopied] = useState(false);
-  const [loading, setLoading] = useState(false);
-
-  async function load() {
-    const [repoItems, workspaceItems] = await Promise.all([
-      apiGet<Repository[]>("/api/repos"),
-      apiGet<Workspace[]>("/api/workspaces")
-    ]);
-    setRepos(repoItems);
-    setWorkspaces(workspaceItems);
-    setSelectedRepos(repoItems.slice(0, 2).map((repo) => repo.id));
-    setWorkspaceId(workspaceItems[0]?.id || "");
-  }
+  const [busy, setBusy] = useState<"load" | "save" | "report" | null>("load");
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
+  const inFlight = useRef(false);
+  const workspace = workspaces.find((item) => item.id === workspaceId);
+  const scope = workspace?.repo_ids ?? selectedRepos;
+  const repoNames = new Map(repos.map((repo) => [repo.id, repo.full_name]));
+  const missing = scope.some((id) => !repoNames.has(id));
+  const dateInvalid = !startDate || !endDate || startDate > endDate;
 
   useEffect(() => {
-    load().catch(() => undefined);
-  }, []);
+    let current = true;
+    setBusy("load");
+    setError("");
+    setLoadError("");
+    setReport(null);
+    void Promise.all([apiGet<Repository[]>("/api/repos"), apiGet<Workspace[]>("/api/workspaces")])
+      .then(([projects, groups]) => {
+        if (!current) return;
+        setRepos(projects);
+        setWorkspaces(groups);
+        setSelectedRepos((previous) => previous.filter((id) => projects.some((item) => item.id === id)));
+        setWorkspaceId((previous) => groups.some((item) => item.id === previous) ? previous : reload ? "" : groups[0]?.id ?? "");
+      })
+      .catch((failure) => { if (current) setLoadError(failureMessage(failure)); })
+      .finally(() => { if (current) setBusy(null); });
+    return () => { current = false; };
+  }, [reload]);
+
+  function resetReport() {
+    setReport(null);
+    setError("");
+    setCreateSendDraft(false);
+  }
 
   async function createWorkspace() {
-    if (!name.trim()) return;
-    setLoading(true);
+    if (!canCreate || !name.trim() || !selectedRepos.length || busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy("save");
+    setError("");
     try {
-      await apiPost<Workspace>("/api/workspaces", { name, repo_ids: selectedRepos });
-      await load();
+      const created = await apiPost<Workspace>("/api/workspaces", { name: name.trim(), repo_ids: selectedRepos });
+      setWorkspaces((items) => [created, ...items]);
+      setWorkspaceId(created.id);
+      setName("");
+      resetReport();
+    } catch (failure) {
+      setError("创建工作区未完成。" + failureMessage(failure) + " 请先刷新列表核对。");
     } finally {
-      setLoading(false);
+      inFlight.current = false;
+      setBusy(null);
     }
   }
 
   async function generateReport() {
-    setLoading(true);
+    if (!canGenerate || !scope.length || missing || dateInvalid || busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy("report");
+    setError("");
+    setReport(null);
     try {
       const data = await apiPost<MultiRepoReport>("/api/workspaces/multi-repo-report", {
-        workspace_id: workspaceId || undefined,
-        repo_ids: workspaceId ? [] : selectedRepos,
-        start_date: startDate,
-        end_date: endDate,
-        create_send_draft: createSendDraft
+        workspace_id: workspaceId || undefined, repo_ids: workspaceId ? [] : selectedRepos,
+        start_date: startDate, end_date: endDate, create_send_draft: createSendDraft
       });
       setReport(data);
+      setCreateSendDraft(false);
+    } catch (failure) {
+      setError("无法获取周报。" + failureMessage(failure) + (createSendDraft ? " 请先核实是否已生成草稿，避免重复提交。" : ""));
     } finally {
-      setLoading(false);
+      inFlight.current = false;
+      setBusy(null);
     }
   }
 
-  async function copyReport() {
-    if (!report?.report_markdown) return;
-    await navigator.clipboard.writeText(report.report_markdown);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
-  }
-
   return (
-    <div className="space-y-5 animate__animated animate__fadeIn animate__faster">
-      <PageTitle
-        eyebrow="Multi-Repo Workspace"
-        title="团队工作区"
-        description="把多个仓库聚合成 Workspace，一键生成跨仓库研发周报、产出指标和风险概览。"
-        actions={<Badge variant="accent">{workspaces.length} 个工作区</Badge>}
-      />
-
-      <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>创建 Workspace</CardTitle>
-              <CardDescription>勾选需要聚合统计的仓库集合。</CardDescription>
-            </CardHeader>
-            <label className="block text-xs font-medium text-muted-foreground">
-              Workspace 名称
-              <Input className="mt-1.5" value={name} onChange={(event) => setName(event.target.value)} />
-            </label>
-            <div className="mt-4 text-xs font-medium text-muted-foreground">选择仓库（已选 {selectedRepos.length}）</div>
-            <div className="mt-2 grid max-h-52 gap-2 overflow-y-auto pr-1">
-              {repos.map((repo) => {
-                const checked = selectedRepos.includes(repo.id);
-                return (
-                  <label
-                    key={repo.id}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition ${
-                      checked ? "border-primary/40 bg-accent/60 text-foreground" : "border-border bg-background/70 text-muted-foreground hover:border-primary/30"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="accent-primary"
-                      checked={checked}
-                      onChange={(event) => {
-                        setSelectedRepos((current) =>
-                          event.target.checked ? [...current, repo.id] : current.filter((id) => id !== repo.id)
-                        );
-                      }}
-                    />
-                    <span className="truncate">{repo.full_name}</span>
-                  </label>
-                );
-              })}
-            </div>
-            <Button className="mt-4 w-full" variant="glow" disabled={loading || selectedRepos.length === 0} onClick={createWorkspace}>
-              <Plus className="h-4 w-4" />
-              创建 Workspace
+    <div className="mx-auto max-w-[1360px] [overflow-wrap:anywhere]">
+      <PageTitle title="团队工作区" description="选择工作区或临时组合仓库，汇总本期合入、评审与 CI 风险。"
+        actions={
+          <>
+            {!busy && !loadError && <Badge variant="secondary">{workspaces.length} 个工作区</Badge>}
+            <Button variant="outline" disabled={Boolean(busy)} size="sm" onClick={() => setReload((value) => value + 1)}>
+              <RefreshCw className="size-3.5" />刷新列表
             </Button>
-          </Card>
-
+          </>
+        } />
+      {loadError ? (
+        <AlertBanner tone="error">无法加载仓库与工作区。{loadError} 请刷新列表重试。</AlertBanner>
+      ) : busy === "load" ? (
+        <p role="status" className="text-muted-foreground">正在加载工作区…</p>
+      ) : !repos.length ? (
+        <EmptyState icon={FolderGit2} title="还没有可用仓库" description="接入仓库后即可汇总研发周报。"
+          action={<Link className="text-sm underline" href="/repos">前往仓库管理</Link>} />
+      ) : (
+        <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(296px,32%)_minmax(0,1fr)]">
           <Card>
             <CardHeader>
-              <CardTitle>跨仓库周报配置</CardTitle>
-              <CardDescription>选择目标 Workspace 或临时勾选的仓库集合。</CardDescription>
+              <CardTitle className="flex items-center gap-2"><Layers className="size-[17px]" />统计范围</CardTitle>
+              <CardDescription>这里的选择独立于工作台的当前仓库。</CardDescription>
             </CardHeader>
-            <div className="grid gap-3">
-              <label className="text-xs font-medium text-muted-foreground">
-                报表范围
-                <Select className="mt-1.5" value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)}>
-                  <option value="">使用上方勾选仓库</option>
-                  {workspaces.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
+            <fieldset disabled={Boolean(busy)} className="min-w-0 space-y-4">
+              <label className="block text-sm font-medium">工作区
+                <Select className="mt-1.5" value={workspaceId} onChange={(event) => { setWorkspaceId(event.target.value); resetReport(); }}>
+                  <option value="">临时选择仓库</option>
+                  {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.repo_ids.length} 个仓库</option>)}
                 </Select>
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs font-medium text-muted-foreground">
-                  开始日期
-                  <Input className="mt-1.5" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-                </label>
-                <label className="text-xs font-medium text-muted-foreground">
-                  结束日期
-                  <Input className="mt-1.5" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-                </label>
-              </div>
-              <label className="flex items-center gap-2 pb-2 text-sm text-muted-foreground">
-                  <input type="checkbox" checked={createSendDraft} onChange={(event) => setCreateSendDraft(event.target.checked)} />
-                  同时生成待审批的发送草稿
-                </label>
-                <Button variant="glow" disabled={loading || (!workspaceId && selectedRepos.length === 0)} onClick={generateReport}>
-                <FileBarChart2 className="h-4 w-4" />
-                {loading ? "生成中..." : "生成多仓库周报"}
-              </Button>
-            </div>
-          </Card>
-        </div>
-
-        <div className="space-y-4">
-          <Card>
-            <div className="flex items-center justify-between gap-2 pb-3">
-              <CardTitle>Workspace 列表</CardTitle>
-              <Badge variant="secondary">{workspaces.length} 个</Badge>
-            </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {workspaces.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setWorkspaceId(item.id)}
-                  className={`gs-hover-sweep flex items-center justify-between rounded-xl border p-3.5 text-left transition ${
-                    workspaceId === item.id ? "border-primary/40 bg-accent/60 shadow-sm" : "border-border bg-background/60 hover:border-primary/30"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
-                      <Layers className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-foreground">{item.name}</div>
-                      <div className="text-xs text-muted-foreground">{item.repo_ids.length} 个仓库</div>
-                    </div>
-                  </div>
-                  {workspaceId === item.id && <Badge variant="accent">已选中</Badge>}
-                </button>
-              ))}
-              {workspaces.length === 0 && (
-                <div className="sm:col-span-2">
-                  <EmptyState icon={Layers} title="暂无 Workspace" description="在左侧勾选多个仓库后创建团队工作区。" />
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <Card featured={Boolean(report)}>
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-              <div>
-                <CardTitle>多仓库周报</CardTitle>
-                <CardDescription className="mt-1">支持渲染预览与 Markdown 原文一键复制。</CardDescription>
-              </div>
-              {report && (
-                <div className="flex items-center gap-2">
-                  <div className="flex rounded-lg border border-border bg-muted/60 p-0.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("preview")}
-                      className={`rounded-md px-2.5 py-1 font-medium transition ${viewMode === "preview" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
-                    >
-                      排版预览
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("raw")}
-                      className={`rounded-md px-2.5 py-1 font-medium transition ${viewMode === "raw" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}
-                    >
-                      Markdown 原文
-                    </button>
-                  </div>
-                  <Button size="xs" variant="outline" onClick={copyReport}>
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "已复制" : "复制"}
-                  </Button>
-                </div>
-              )}
-            </div>
-            {report?.draft_id && (
-              <Link className="mb-3 inline-block text-sm text-primary underline" href="/action-drafts">
-                查看待审批的发送草稿
-              </Link>
-            )}
-            {report ? (
-              viewMode === "preview" ? (
-                <div className="max-h-[620px] overflow-y-auto rounded-xl border border-border bg-background/70 p-5 text-sm leading-7">
-                  <MarkdownMessage content={report.report_markdown} />
+              {workspace ? (
+                <div>
+                  {workspace.description && <p className="mb-2 text-sm text-muted-foreground">{workspace.description}</p>}
+                  <ul className="max-h-56 space-y-2 overflow-y-auto rounded-lg bg-subtle p-3">
+                    {scope.map((id) => (
+                      <li key={id} className="flex items-start gap-2 text-sm">
+                        <FolderGit2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{repoNames.get(id) || "不可用的仓库"}
+                      </li>
+                    ))}
+                  </ul>
+                  {!scope.length && <p className="text-sm text-muted-foreground">工作区暂无仓库，请临时选择仓库。</p>}
+                  {missing && <AlertBanner tone="warning">工作区包含不可用的仓库，请临时选择有效仓库。</AlertBanner>}
+                  {canCreate && (
+                    <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setWorkspaceId(""); resetReport(); }}>
+                      <Plus className="size-4" />新建工作区
+                    </Button>
+                  )}
                 </div>
               ) : (
-                <pre className="max-h-[620px] overflow-auto rounded-xl border border-slate-800 bg-[#0d1117] p-4 font-mono text-xs leading-6 text-slate-100">
-                  {report.report_markdown}
-                </pre>
-              )
+                <div className="space-y-2">
+                  {!workspaces.length && <p className="text-xs leading-5 text-muted-foreground">暂无工作区，可以直接勾选仓库生成周报。</p>}
+                  <p className="text-xs text-muted-foreground">已选择 {selectedRepos.length} / {repos.length} 个仓库</p>
+                  <div className="max-h-56 space-y-1 overflow-y-auto">
+                    {repos.map((repo) => {
+                      const checked = selectedRepos.includes(repo.id);
+                      return (
+                        <label key={repo.id} className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm", checked ? "bg-accent font-medium" : "hover:bg-muted")}>
+                          <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked} onChange={() => {
+                            setSelectedRepos((current) => checked ? current.filter((id) => id !== repo.id) : [...current, repo.id]);
+                            resetReport();
+                          }} />
+                          {repo.full_name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {canCreate && (
+                    <div className="space-y-2 pt-1">
+                      <Input aria-label="新工作区名称" placeholder="输入工作区名称以保存范围" value={name} onChange={(event) => setName(event.target.value)} />
+                      <Button variant="outline" className="w-full" disabled={!name.trim() || !selectedRepos.length} onClick={createWorkspace}>
+                        <Plus className="size-4" />{busy === "save" ? "正在创建…" : "创建工作区"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+              {canGenerate ? (
+                <div className="space-y-3 border-t pt-4">
+                  <p className="font-medium">统计周期 <span className="text-xs text-muted-foreground">UTC · 含首尾两天</span></p>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,140px),1fr))] gap-2">
+                    <label className="min-w-0 text-xs text-muted-foreground">开始日期
+                      <Input type="date" className="mt-1.5 px-2 text-foreground" value={startDate} onChange={(event) => { setStartDate(event.target.value); resetReport(); }} />
+                    </label>
+                    <label className="min-w-0 text-xs text-muted-foreground">结束日期
+                      <Input type="date" className="mt-1.5 px-2 text-foreground" value={endDate} onChange={(event) => { setEndDate(event.target.value); resetReport(); }} />
+                    </label>
+                  </div>
+                  {dateInvalid && <p role="alert" className="text-sm text-danger">请填写完整日期，结束日期不能早于开始日期。</p>}
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+                    <input className="size-4 shrink-0 accent-primary" type="checkbox" checked={createSendDraft} onChange={(event) => setCreateSendDraft(event.target.checked)} />
+                    同时创建待审批草稿
+                  </label>
+                  <p className="text-xs leading-5 text-muted-foreground">周报会存入所选仓库的知识库。草稿确认后仅作登记，不会外发。</p>
+                  <Button className="h-11 w-full" disabled={missing || dateInvalid || !scope.length} onClick={generateReport}>
+                    <FileBarChart2 className="size-4" />{busy === "report" ? "正在生成…" : "生成多仓库周报"}
+                  </Button>
+                </div>
+              ) : <p className="border-t pt-4 text-sm text-muted-foreground">当前身份只读，可查看工作区的仓库范围。</p>}
+            </fieldset>
+            {error && <AlertBanner tone="error" className="mt-4">{error}</AlertBanner>}
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>多仓库周报</CardTitle>
+              <CardDescription>{workspace?.name || "临时范围"} · {scope.length} 个仓库 · {startDate} 至 {endDate}</CardDescription>
+            </CardHeader>
+            {busy === "report" ? (
+              <p role="status" className="py-16 text-center text-sm text-muted-foreground">正在汇总所选仓库的研发记录…</p>
+            ) : report ? (
+              <ReportView report={report} />
             ) : (
-              <EmptyState icon={FileBarChart2} title="尚未生成周报" description="选择 Workspace 或勾选仓库和时间区间后点击生成。" />
+              <EmptyState icon={FileBarChart2} title="尚未生成周报" className="min-h-64"
+                description={canGenerate ? "核对范围和日期后生成，可预览排版并复制 Markdown。" : "请联系可运行分析的成员生成周报。"} />
             )}
           </Card>
         </div>
-      </div>
+      )}
     </div>
   );
 }

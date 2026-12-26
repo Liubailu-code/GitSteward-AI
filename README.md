@@ -84,7 +84,7 @@ Developer 发起外部写入意图并生成操作草稿，Maintainer 审阅风�
 
 | 层级 | 核心组件 |
 | --- | --- |
-| **前端** | Next.js 15、React 19、TypeScript、Tailwind CSS、React Query |
+| **前端** | Next.js 15、React 19、TypeScript、Tailwind CSS、Radix UI |
 | **后端** | Python 3.12、FastAPI、Pydantic、SQLAlchemy、Alembic、httpx |
 | **Agent 与协议** | 原生 Tool Calling、LangGraph、`WorkflowOrchestrator`、MCP（stdio / Streamable HTTP） |
 | **数据与队列** | PostgreSQL（本地演示与测试支持 SQLite）、Redis + ARQ（可选分布式任务队列） |
@@ -173,6 +173,21 @@ npm run dev
 ---
 
 ## 本地演示模式
+
+### 纯前端交互沙盒
+
+在仓库根目录使用 Node.js 22 生成可离线打开的静态站。沙盒复用工作台、审批队列和知识库等页面的 React 组件及 Tailwind 样式。界面示例见[前端重构说明](docs/frontend-redesign/README.md)。
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build:sandbox
+```
+
+打开 `frontend/out/gitsteward/index.html`，从 PR #248 的来源查看代码差异和测试日志。右上角的演示账户可以切换角色、调整外观和重置演示。对话、审批和评测使用浏览器中的模拟数据。文件仅用于显示名称和大小，仓库接入不会连接远端。
+
+在 `frontend` 目录运行 `npm run build:sandbox -- <输出目录>` 可以直接更新静态站下的 `index.html`、`app.js` 和 `app.css`。相对路径以 `frontend` 为基准。构建时仅替换路由和 API 实现，正常的 Next.js 构建仍连接配置的后端。
+
+### 含后端的演示
 
 如果只想快速体验前端页面、关系数据库写入、关键词检索与四种角色审批流，无需启动 Docker、PostgreSQL 或 Milvus：
 

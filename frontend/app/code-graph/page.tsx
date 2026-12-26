@@ -1,15 +1,17 @@
 "use client";
 
-
 import { useEffect, useState } from "react";
-import { Code2, GitBranch, Network, Search } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Code2, FileCode2, GitBranch, LoaderCircle, Network, Search } from "lucide-react";
 
 import { apiGet, apiPost } from "@/lib/api";
 import type { Repository } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle, PageTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/feedback";
+import { useCurrentUser } from "@/components/layout/auth-controls";
+import { useRepositorySelection } from "@/components/use-repository-selection";
+import { PageTitle } from "@/components/ui/card";
+import { AlertBanner, EmptyState } from "@/components/ui/feedback";
 import { Input, Select } from "@/components/ui/input";
 import { TabBar } from "@/components/ui/tab-bar";
 
@@ -22,9 +24,9 @@ type PullRequest = {
 
 type CodeGraph = {
   query: string;
-  symbols: Array<{ id: string; path: string; name: string; kind: string; start_line?: number | null; pr_number?: number | null }>;
+  symbols: Array<{ id: string; path: string; name: string; kind: string; start_line?: number | null; end_line?: number | null; language?: string; pr_number?: number | null }>;
   relations: Array<{ id: string; source_name?: string | null; target_name: string; relation_type: string; path?: string | null; pr_number?: number | null }>;
-  documents: Array<{ id: string; title: string; path?: string; snippet: string; pr_number?: number | null }>;
+  documents: Array<{ id: string; title: string; path?: string; symbol?: string; start_line?: number; snippet: string; pr_number?: number | null }>;
 };
 
 type PrSnapshot = {
@@ -38,217 +40,219 @@ type PrSnapshot = {
   indexed_symbols?: number | null;
 };
 
+
 export default function CodeGraphPage() {
-  const [repos, setRepos] = useState<Repository[]>([]);
-  const [repoId, setRepoId] = useState("");
-  const [prs, setPrs] = useState<PullRequest[]>([]);
+  const [repos, setRepos] = useState<Repository[] | null>(null);
+  const [repoId, setRepoId] = useRepositorySelection();
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+    apiGet<Repository[]>("/api/repos").then((items) => {
+      if (!active) return;
+      setRepos(items);
+      setRepoId((current) => items.some((repo) => repo.id === current) ? current : items[0]?.id ?? "");
+    }).catch((reason: Error) => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, [retry, setRepoId]);
+
+  return (
+    <div className="min-w-0 space-y-5">
+      <PageTitle title="代码图谱" description="按符号名或文件路径查找代码，追踪调用关系并核对源文件片段。"
+        actions={repos?.length ? (
+          <Select className="min-w-0 max-w-full truncate sm:max-w-72" value={repoId} aria-label="选择仓库"
+            onChange={(event) => setRepoId(event.target.value)}>
+            {repos.map((repo) => <option key={repo.id} value={repo.id}>{repo.full_name}</option>)}
+          </Select>
+        ) : undefined}
+      />
+      {error ? (
+        <AlertBanner tone="error">{error} <button className="underline" onClick={() => setRetry((n) => n + 1)}>重试</button></AlertBanner>
+      ) : !repos ? (
+        <p role="status" className="text-sm text-muted-foreground">正在读取仓库…</p>
+      ) : !repos.length ? (
+        <EmptyState icon={Network} title="还没有可用仓库" description="连接并同步仓库后可搜索代码图谱。"
+          action={<Button variant="outline" size="sm" asChild><Link href="/repos">前往仓库管理</Link></Button>} />
+      ) : repos.some((repo) => repo.id === repoId) && <Explorer key={repoId} repoId={repoId} />}
+    </div>
+  );
+}
+
+function Explorer({ repoId }: { repoId: string }) {
+  const role = useCurrentUser()?.role;
+  const canSync = role === "owner" || role === "maintainer";
+  const [prs, setPrs] = useState<PullRequest[] | null>(null);
+  const [prError, setPrError] = useState("");
   const [prId, setPrId] = useState("");
   const [query, setQuery] = useState("");
   const [graph, setGraph] = useState<CodeGraph | null>(null);
   const [snapshot, setSnapshot] = useState<PrSnapshot | null>(null);
-  const [viewTab, setViewTab] = useState<"symbols" | "relations" | "documents">("symbols");
-  const [loading, setLoading] = useState(false);
-
-  async function loadPrs(id: string) {
-    if (!id) return;
-    const items = await apiGet<PullRequest[]>(`/api/repos/${id}/pull-requests`).catch(() => []);
-    setPrs(items);
-    setPrId(items[0]?.id || "");
-    setSnapshot(null);
-  }
+  const [viewTab, setViewTab] = useState<keyof Pick<CodeGraph, "symbols" | "relations" | "documents">>("symbols");
+  const [pending, setPending] = useState<"search" | "snapshot" | null>(null);
+  const [error, setError] = useState("");
+  const currentPr = prs?.find((pr) => pr.id === prId);
 
   useEffect(() => {
-    apiGet<Repository[]>("/api/repos")
-      .then((items) => {
-        setRepos(items);
-        setRepoId(items[0]?.id || "");
-        return loadPrs(items[0]?.id || "");
-      })
-      .catch(() => setRepos([]));
-  }, []);
+    if (!canSync) return;
+    let active = true;
+    apiGet<PullRequest[]>(`/api/repos/${repoId}/pull-requests`).then((items) => {
+      if (!active) return;
+      setPrs(items);
+      setPrId(items[0]?.id || "");
+    }).catch((reason: Error) => { if (active) setPrError(reason.message); });
+    return () => { active = false; };
+  }, [repoId, canSync]);
 
-  async function searchGraph(snapshotPrId?: string) {
-    if (!repoId) return;
-    setLoading(true);
+  async function search(prepare = false) {
+    if (pending || (prepare && (!prId || !canSync))) return;
+    setPending(prepare ? "snapshot" : "search");
+    setGraph(null);
+    setError("");
     try {
-      const params = new URLSearchParams({ q: query });
-      const activeSnapshotPrId = snapshotPrId ?? (snapshot?.status === "ready" ? prId : "");
-      if (activeSnapshotPrId) params.set("pr_id", activeSnapshotPrId);
-      setGraph(await apiGet<CodeGraph>(`/api/repos/${repoId}/code-graph/search?${params.toString()}`));
+      let active = snapshot;
+      if (prepare) {
+        setSnapshot(null);
+        active = await apiPost<PrSnapshot>(`/api/pull-requests/${prId}/snapshot`, {});
+        setSnapshot(active);
+      }
+      const params = new URLSearchParams({ q: query.trim() });
+      if (active?.status === "ready") params.set("pr_id", prId);
+      const result = await apiGet<CodeGraph>(`/api/repos/${repoId}/code-graph/search?${params}`);
+      setGraph(result);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "检索失败，请重试");
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   }
 
-  async function prepareSnapshot() {
-    if (!prId) return;
-    setLoading(true);
-    try {
-      const nextSnapshot = await apiPost<PrSnapshot>(`/api/pull-requests/${prId}/snapshot`, {});
-      setSnapshot(nextSnapshot);
-      await searchGraph(nextSnapshot.status === "ready" ? prId : undefined);
-    } finally {
-      setLoading(false);
-    }
+  function resetSnapshot() {
+    setSnapshot(null);
+    setGraph(null);
+    setError("");
   }
 
   return (
-    <div className="space-y-5 animate__animated animate__fadeIn animate__faster">
-      <PageTitle
-        eyebrow="Code Intelligence"
-        title="代码图谱探索器"
-        description="检索代码 Symbol、调用/导入关系与相关代码片段，并可为指定 PR 准备独立分支快照。"
-        actions={
-          graph ? (
-            <div className="flex gap-2">
-              <Badge variant="accent">{graph.symbols.length} Symbols</Badge>
-              <Badge variant="secondary">{graph.relations.length} Relations</Badge>
-            </div>
-          ) : undefined
-        }
-      />
-
-      <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>检索范围</CardTitle>
-              <CardDescription>选择目标仓库并输入符号名或路径片段。</CardDescription>
-            </CardHeader>
-            <div className="space-y-3.5">
-              <label className="block text-xs font-medium text-muted-foreground">
-                仓库
-                <Select
-                  className="mt-1.5"
-                  value={repoId}
-                  onChange={(event) => {
-                    setRepoId(event.target.value);
-                    setGraph(null);
-                    void loadPrs(event.target.value);
-                  }}
-                >
-                  {repos.map((repo) => (
-                    <option key={repo.id} value={repo.id}>
-                      {repo.full_name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              <label className="block text-xs font-medium text-muted-foreground">
-                搜索 Symbol / Path
-                <Input
-                  className="mt-1.5"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void searchGraph();
-                  }}
-                  placeholder="例如 chat_agent 或 search_evidence"
-                />
-              </label>
-              <Button className="w-full" variant="glow" disabled={!repoId || loading} onClick={() => searchGraph()}>
-                <Search className="h-4 w-4" />
-                {loading ? "检索中..." : "搜索图谱"}
-              </Button>
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>PR 分支快照</CardTitle>
-              <CardDescription>在独立 worktree 上为 PR 分支建立临时代码图索引。</CardDescription>
-            </CardHeader>
-            <div className="space-y-3">
-              <Select
-                value={prId}
-                onChange={(event) => {
-                  setPrId(event.target.value);
-                  setSnapshot(null);
-                  setGraph(null);
-                }}
-              >
-                {prs.length === 0 && <option value="">暂无 Pull Request</option>}
-                {prs.map((pr) => (
-                  <option key={pr.id} value={pr.id}>
-                    #{pr.number} {pr.title}
-                  </option>
-                ))}
-              </Select>
-              <Button className="w-full" variant="outline" disabled={!prId || loading} onClick={prepareSnapshot}>
-                <GitBranch className="h-4 w-4" />
-                准备 PR 快照
-              </Button>
-              {snapshot && (
-                <div className="space-y-1 rounded-xl border border-primary/25 bg-accent/50 p-3.5 text-xs text-foreground">
-                  <div className="font-semibold">{snapshot.snapshot_name || "PR 分支快照"}</div>
-                  <div>状态：<Badge variant={snapshot.status === "ready" ? "success" : "warning"}>{snapshot.status}</Badge></div>
-                  {snapshot.branch && <div className="font-mono text-muted-foreground">分支：{snapshot.branch}</div>}
-                  {snapshot.commit_sha && <div className="font-mono text-muted-foreground">Commit：{snapshot.commit_sha.slice(0, 12)}</div>}
-                  {typeof snapshot.indexed_symbols === "number" && <div className="text-muted-foreground">代码图符号：{snapshot.indexed_symbols}</div>}
-                  {snapshot.message && <div className="pt-1 text-muted-foreground">{snapshot.message}</div>}
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
-
-        <Card>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <TabBar
-              value={viewTab}
-              onValueChange={setViewTab}
-              className="w-auto"
-              items={[
-                { value: "symbols", label: "Symbols", count: graph?.symbols.length ?? 0, icon: Code2 },
-                { value: "relations", label: "Relations", count: graph?.relations.length ?? 0, icon: Network },
-                { value: "documents", label: "相关代码片段", count: graph?.documents.length ?? 0 }
-              ]}
-            />
+    <div className="min-w-0 space-y-5">
+      <section className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4" aria-label="检索范围">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-[1_1_14rem]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label="搜索符号名或路径" placeholder="输入符号名或路径，留空查看已索引符号" className="min-w-0 pl-9"
+              value={query} onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                  event.preventDefault();
+                  void search();
+                }
+              }} />
           </div>
-
-          {!graph ? (
-            <EmptyState icon={Network} title="等待检索代码图谱" description="在左侧输入关键词或直接点击「搜索图谱」查看已索引符号与关系。" />
-          ) : viewTab === "symbols" ? (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {graph.symbols.map((item) => (
-                <div key={item.id} className="rounded-xl border border-border bg-background/70 px-3.5 py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono font-semibold text-foreground">{item.name}</span>
-                    <Badge variant="accent">{item.kind}</Badge>
+          <Button className="w-full sm:w-auto" disabled={Boolean(pending)} onClick={() => search()}>
+            {pending === "search" && <LoaderCircle className="h-4 w-4 animate-spin" />}搜索图谱
+          </Button>
+        </div>
+        {canSync && (
+          <details className="text-sm">
+            <summary className="w-fit cursor-pointer py-1 font-medium">
+              <GitBranch className="mx-1 inline h-4 w-4 text-muted-foreground" />PR 分支快照
+              {snapshot?.status === "ready" && <span className="ml-2 text-xs text-success">正在使用 #{currentPr?.number}</span>}
+            </summary>
+            <p className="my-2 text-xs leading-5 text-muted-foreground">在独立工作树中建立临时索引，快照就绪后自动在所选 PR 中检索。</p>
+            {prError ? <AlertBanner tone="error">{prError}</AlertBanner> : (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Select value={prId} className="min-w-0 max-w-full flex-[1_1_14rem] truncate" aria-label="选择 Pull Request"
+                  disabled={!prs?.length || Boolean(pending)} onChange={(event) => { setPrId(event.target.value); resetSnapshot(); }}>
+                  {!prs?.length && <option value="">{prs ? "暂无 Pull Request" : "正在读取 PR…"}</option>}
+                  {prs?.map((pr) => <option key={pr.id} value={pr.id}>#{pr.number} {pr.title}</option>)}
+                </Select>
+                <Button variant="outline" disabled={!prId || Boolean(pending)} onClick={() => search(true)}>
+                  {pending === "snapshot" ? "正在准备…" : "准备 PR 快照"}
+                </Button>
+              </div>
+            )}
+          </details>
+        )}
+        {snapshot && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            <Badge variant={snapshot.status === "ready" ? "success" : "warning"}>{snapshot.status === "ready" ? "快照就绪" : snapshot.status}</Badge>
+            <span>{snapshot.snapshot_name || `PR #${currentPr?.number}`}</span>
+            {snapshot.branch && <code>{snapshot.branch}</code>}
+            {snapshot.commit_sha && <code title={snapshot.commit_sha}>{snapshot.commit_sha.slice(0, 12)}</code>}
+            {typeof snapshot.indexed_symbols === "number" && <span>{snapshot.indexed_symbols} 个符号</span>}
+            <Button size="xs" variant="outline" disabled={Boolean(pending)} onClick={resetSnapshot}>返回仓库范围</Button>
+            {snapshot.status !== "ready" && <p className="w-full text-warning">快照暂不可用，本次按仓库范围检索。</p>}
+            {snapshot.message && <p className="w-full">{snapshot.message}</p>}
+          </div>
+        )}
+      </section>
+      <section className="min-w-0 space-y-3" aria-label="图谱检索结果">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <TabBar value={viewTab} onValueChange={setViewTab}
+            className="w-auto max-w-full [&_button]:px-2 sm:[&_button]:px-3 [&_svg]:hidden sm:[&_svg]:block"
+            items={[
+              { value: "symbols", label: "符号", count: graph?.symbols.length, icon: Code2 },
+              { value: "relations", label: "关系", count: graph?.relations.length, icon: Network },
+              { value: "documents", label: "代码片段", count: graph?.documents.length, icon: FileCode2 }
+            ]} />
+          <p role="status" className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {pending ? pending === "snapshot" ? "正在准备快照并检索…" : "正在检索…" : graph &&
+              `${snapshot?.status === "ready" ? `PR #${currentPr?.number}` : "仓库范围"} · ${graph.query || "全部已索引符号"} · 当前 ${graph[viewTab].length} 条`}
+          </p>
+        </div>
+        {error ? <AlertBanner tone="error">{error}</AlertBanner> : !graph ? (
+          !pending && <EmptyState icon={Network} title="查找代码与依赖关系" description="搜索函数名、类名或文件路径。直接点击「搜索图谱」可浏览已索引的符号。" />
+        ) : !graph[viewTab].length ? (
+          <EmptyState icon={Search} title={viewTab === "symbols" ? "没有匹配的符号" : viewTab === "relations" ? "没有关联记录" : "没有可用代码片段"}
+            description="尝试其他关键词或确认仓库已同步。" />
+        ) : viewTab === "symbols" ? (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            {graph.symbols.map((item) => {
+              const snippet = graph.documents.find((doc) => doc.path === item.path && doc.start_line === item.start_line && doc.pr_number === item.pr_number);
+              return (
+                <li className="min-w-0 space-y-1 px-4 py-3 [overflow-wrap:anywhere]" key={item.id}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="text-sm font-semibold">{item.name}</code>
+                    <Badge variant="secondary">{item.kind}</Badge>
+                    {item.language && <span className="text-xs text-muted-foreground">{item.language}</span>}
+                    {item.pr_number && <Badge variant="outline">PR #{item.pr_number}</Badge>}
                   </div>
-                  <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                    {item.path}:{item.start_line || 1}
-                    {item.pr_number ? ` · PR #${item.pr_number}` : ""}
-                  </div>
+                  <p className="font-mono text-xs leading-5 text-muted-foreground">{item.path}{item.start_line != null && `:${item.start_line}`}</p>
+                  {snippet && <details><summary className="w-fit cursor-pointer py-1 text-xs font-medium">查看代码片段</summary><Snippet content={snippet.snippet} /></details>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : viewTab === "relations" ? (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            {graph.relations.map((item) => (
+              <li key={item.id} className="min-w-0 px-4 py-3 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <code>{item.source_name || item.path || "module"}</code>
+                  <Badge variant="outline">{item.relation_type}</Badge><ArrowRight className="h-4 w-4 text-muted-foreground" />
+                  <code className="font-semibold">{item.target_name}</code>
+                  {item.pr_number && <Badge variant="secondary">PR #{item.pr_number}</Badge>}
                 </div>
-              ))}
-              {graph.symbols.length === 0 && <div className="sm:col-span-2"><EmptyState title="没有匹配的 Symbol" /></div>}
-            </div>
-          ) : viewTab === "relations" ? (
-            <div className="space-y-2">
-              {graph.relations.slice(0, 40).map((item) => (
-                <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background/70 px-3.5 py-2.5 text-xs">
-                  <span className="font-mono font-semibold text-foreground">{item.source_name || item.path || "module"}</span>
-                  <Badge variant="outline">{item.relation_type}</Badge>
-                  <span className="font-mono text-primary">{item.target_name}</span>
-                  {item.pr_number ? <Badge variant="secondary">PR #{item.pr_number}</Badge> : null}
-                </div>
-              ))}
-              {graph.relations.length === 0 && <EmptyState title="没有匹配的关系边" />}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {graph.documents.map((item) => (
-                <div key={item.id} className="overflow-hidden rounded-xl border border-slate-800 bg-[#0d1117]">
-                  <div className="border-b border-slate-800 px-3.5 py-2 font-mono text-xs text-emerald-300">{item.title}</div>
-                  <pre className="max-h-56 overflow-auto p-3.5 font-mono text-xs leading-5 text-slate-100">{item.snippet}</pre>
-                </div>
-              ))}
-              {graph.documents.length === 0 && <EmptyState title="没有相关代码片段" />}
-            </div>
-          )}
-        </Card>
-      </div>
+                {item.source_name && item.path && <p className="mt-1 font-mono text-xs text-muted-foreground">{item.path}</p>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="space-y-4">
+            {graph.documents.map((item, index) => (
+              <article key={`${item.id}:${index}`} className="min-w-0 space-y-2">
+                <h3 className="font-mono text-xs font-medium leading-5 [overflow-wrap:anywhere]">{item.title}{item.pr_number && ` · PR #${item.pr_number}`}</h3>
+                <Snippet content={item.snippet} />
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
+}
+
+function Snippet({ content }: { content: string }) {
+  return <pre tabIndex={0} className="max-h-72 max-w-full overflow-auto whitespace-pre rounded-md border border-border bg-muted px-4 py-3 font-mono text-[13px] leading-6 text-foreground">{content}</pre>;
 }

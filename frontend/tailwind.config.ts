@@ -1,5 +1,4 @@
 import type { Config } from "tailwindcss";
-import tailwindcssAnimate from "tailwindcss-animate";
 
 const config: Config = {
   darkMode: ["class"],
@@ -41,17 +40,17 @@ const config: Config = {
           foreground: "hsl(var(--card-foreground))"
         },
 
-        canvas: "hsl(var(--background))",
-        surface: "hsl(var(--card))",
-        panel: "hsl(var(--muted))",
-        ink: "hsl(var(--foreground))",
-        line: "hsl(var(--border))",
-        "line-strong": "hsl(var(--input))",
-        "accent-hover": "hsl(var(--primary) / 0.9)",
-        "accent-soft": "hsl(var(--accent))",
-        "accent-border": "hsl(var(--primary) / 0.25)",
-        "accent-ink": "hsl(var(--accent-foreground))",
-        warn: "hsl(38 92% 50%)"
+        subtle: "hsl(var(--subtle))",
+        rail: {
+          DEFAULT: "hsl(var(--rail))",
+          muted: "hsl(var(--rail-muted))",
+          selected: "hsl(var(--rail-selected))",
+          link: "hsl(var(--rail-link))"
+        },
+        success: { DEFAULT: "hsl(var(--success))", soft: "hsl(var(--success-soft))" },
+        warning: { DEFAULT: "hsl(var(--warning))", soft: "hsl(var(--warning-soft))" },
+        danger: { DEFAULT: "hsl(var(--danger))", soft: "hsl(var(--danger-soft))" },
+        info: { DEFAULT: "hsl(var(--info))", soft: "hsl(var(--info-soft))" }
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -59,17 +58,15 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)"
       },
       boxShadow: {
-        card: "0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03)",
-        elevated: "0 10px 30px -10px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.06)",
-        glow: "0 2px 6px rgba(15, 23, 42, 0.08), 0 8px 18px -6px hsl(var(--primary) / 0.34)"
+        card: "0 1px 2px rgb(32 34 29 / .035)",
+        elevated: "0 12px 36px -12px rgb(19 21 16 / .22), 0 3px 10px rgb(19 21 16 / .06)"
       },
       fontFamily: {
         sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "sans-serif"],
         mono: ["JetBrains Mono", "Cascadia Code", "ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"]
       }
     }
-  },
-  plugins: [tailwindcssAnimate]
+  }
 };
 
 export default config;

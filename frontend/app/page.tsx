@@ -1,48 +1,20 @@
 "use client";
 
-import {
-  Activity,
-  AlertTriangle,
-  BookOpen,
-  Bot,
-  Cable,
-  CheckCircle2,
-  ChevronDown,
-  Folder,
-  GitPullRequest,
-  ListTodo,
-  Network,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Plus,
-  RefreshCw,
-  Send,
-  Sparkles,
-  Square,
-  Trash2,
-  User,
-  Users,
-  XCircle,
-  type LucideIcon
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { apiDelete, apiGet, apiPost, apiPostStream, apiUpload } from "@/lib/api";
+import { KnowledgeRemoval } from "@/components/knowledge-removal";
+import { RemovalDialog, type Removal } from "@/components/removal-dialog";
+import { useWorkbenchPermissions } from "@/components/workbench/use-workbench-permissions";
+import { useRepositorySelection } from "@/components/use-repository-selection";
+import { Conversation } from "@/components/workbench/conversation";
+import { InspectorHeader, TracePanel } from "@/components/workbench/inspector-header";
+import { ProjectSidebar } from "@/components/workbench/project-sidebar";
+import { WorkbenchPanel, useWorkbenchLayout } from "@/components/workbench/workbench-layout";
+import { apiDelete, apiGet, apiPost, apiPostStream, apiUpload, sandbox } from "@/lib/api";
 import type { Repository } from "@/lib/types";
-import { FeedbackControls, type ChatFeedbackRecord } from "@/components/feedback-controls";
+import type { ChatFeedbackRecord } from "@/components/feedback-controls";
 import { useChatWorkspaceRef, useChatWorkspaceState } from "@/components/chat-workspace-provider";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { TabBar } from "@/components/ui/tab-bar";
-import {
-  ChatTraceInline,
-  ContextDiagnostics,
-  MarkdownMessage,
-  MemoryIndexPromptCard,
-  WorkflowPlanCard
-} from "@/components/workbench/chat-widgets";
+import { MemoryIndexPromptCard } from "@/components/workbench/chat-widgets";
 import {
   AddProjectOverlay,
   CIAnalysisOverlay,
@@ -64,7 +36,6 @@ import {
   classifyIssue,
   classifyPr,
   finalizedTraceItems,
-  formatRelativeTime,
   getFriendlyError,
   isDraftConversationId,
   issueCategoryMeta,
@@ -83,7 +54,6 @@ import {
   traceItemsFromAgentEvents,
   wait,
   workspaceSelectionToGraphCenter,
-  workspaceTabs,
   type AddProjectSource,
   type AddProjectStatus,
   type ChatHistoryMessage,
@@ -121,8 +91,20 @@ import {
 
 export default function DashboardPage() {
   const [repos, setRepos] = useChatWorkspaceState<Repository[]>("repos", []);
-  const [selectedRepoId, setSelectedRepoId] = useChatWorkspaceState("selectedRepoId", "");
-  const [conversationMap, setConversationMap] = useChatWorkspaceState<Record<string, ProjectConversation[]>>("conversationMap", {});
+  const [selectedRepoId, setChatRepoId, getSelectedRepoId] = useChatWorkspaceState("selectedRepoId", "");
+  const [, publishRepo, getSharedRepo] = useRepositorySelection();
+  const [initializing, setInitializing] = useState(true);
+  const [knowledgeRemoval, setKnowledgeRemoval] = useState<KnowledgeItem>();
+  const [removal, setRemoval] = useState<Removal>();
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [repoLoad, setRepoLoad] = useState<{ id: string; failed: string[] } | null>(null);
+  const detailOrigin = useRef<{ id: string; scrollTop: number } | null>(null);
+  const contextList = useRef<HTMLDivElement>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const shortcutFilter = useRef<string | null>(null);
+  const layout = useWorkbenchLayout();
+  const { canRun, canSync } = useWorkbenchPermissions();
+  const [conversationMap, setConversationMap, getConversations] = useChatWorkspaceState<Record<string, ProjectConversation[]>>("conversationMap", {});
   const [selectedConversationId, setSelectedConversationId] = useChatWorkspaceState("selectedConversationId", "");
   const [expandedRepoIds, setExpandedRepoIds] = useChatWorkspaceState<Record<string, boolean>>("expandedRepoIds", {});
   const [issues, setIssues] = useState<Issue[]>([]);
@@ -131,8 +113,6 @@ export default function DashboardPage() {
   const [message, setMessage] = useChatWorkspaceState("message", "");
   const [messages, setMessages] = useChatWorkspaceState<ChatMessage[]>("messages", []);
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("Issue");
-  const [workspaceWidth, setWorkspaceWidth] = useState(380);
-  const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [workspaceQuery, setWorkspaceQuery] = useState("");
   const [workspaceStatus, setWorkspaceStatus] = useState("all");
   const [workspaceOwner, setWorkspaceOwner] = useState("all");
@@ -160,7 +140,6 @@ export default function DashboardPage() {
   const [selectedGraphNodeKey, setSelectedGraphNodeKey] = useState<string | null>(null);
   const [hiddenGraphNodeTypes, setHiddenGraphNodeTypes] = useState<Record<string, boolean>>({});
   const [hiddenGraphRelations, setHiddenGraphRelations] = useState<Record<string, boolean>>({});
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isAddProjectOpen, setIsAddProjectOpen] = useState(false);
   const [projectSource, setProjectSource] = useState<AddProjectSource>("remote");
   const [projectUrl, setProjectUrl] = useState("");
@@ -175,7 +154,6 @@ export default function DashboardPage() {
   const [planMode, setPlanMode] = useChatWorkspaceState("planMode", false);
   const [promptStateByRepo, setPromptStateByRepo] = useState<Record<string, PromptSuggestionState>>({});
   const [loadingPromptRepoId, setLoadingPromptRepoId] = useState<string | null>(null);
-  const [promptLoadingDots, setPromptLoadingDots] = useState(".");
   const [issueAnalysisById, setIssueAnalysisById] = useState<Record<string, IssueAnalysisResponse>>({});
   const [issueAnalysisTraceById, setIssueAnalysisTraceById] = useState<Record<string, IssueAnalysisTraceItem[]>>({});
   const [analysisModalIssueId, setAnalysisModalIssueId] = useState<string | null>(null);
@@ -193,14 +171,30 @@ export default function DashboardPage() {
   const [ciAnalysisError, setCiAnalysisError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
+  // The history endpoint can omit citations. Restore only the same message's
+  // final-event metadata, scoped to this signed-in workspace.
+  const replySources = useChatWorkspaceRef<Map<string, Pick<ChatMessage, "runId" | "citations">>>("replySources", new Map());
+  function rememberSources(data: ChatStreamFinal) {
+    if (!data.message_id) return;
+    replySources.current.set(data.message_id, { runId: data.run_id, citations: data.citations });
+  }
   const skipHistoryLoadRef = useChatWorkspaceRef("skipHistoryLoad", false);
   const historyLoadVersionRef = useChatWorkspaceRef("historyLoadVersion", 0);
   const preserveWorkspaceSelectionRef = useRef(false);
   const streamAbortRef = useChatWorkspaceRef<AbortController | null>("streamAbort", null);
-  const chatScrollRef = useRef<HTMLDivElement>(null);
-  const promptRowRef = useRef<HTMLDivElement>(null);
-  const promptMeasureRef = useRef<HTMLDivElement>(null);
-  const [visiblePromptCount, setVisiblePromptCount] = useState(5);
+  function setSelectedRepoId(id: string) {
+    if (getSelectedRepoId() !== id && !getChatLoading()) {
+      setMessages([]);
+      setMessage("");
+      setReviewId(null);
+    }
+    setChatRepoId(id);
+    publishRepo(id);
+  }
+
+  function reportFailure(error: unknown) {
+    setWorkspaceError(getFriendlyError(error));
+  }
 
   const selectedRepo = useMemo(() => repos.find((repo) => repo.id === selectedRepoId) ?? repos[0], [repos, selectedRepoId]);
   const selectedRepoConversations = selectedRepo ? conversationMap[selectedRepo.id] ?? [] : [];
@@ -215,37 +209,63 @@ export default function DashboardPage() {
   const promptExclude = selectedPromptState?.exclude ?? [];
   const loadingPrompts = Boolean(selectedRepo?.id && loadingPromptRepoId === selectedRepo.id);
 
-  async function loadRepos() {
+  async function loadRepos(initial?: { active: boolean }) {
     const items = await apiGet<Repository[]>("/api/repos");
-    setRepos(items);
-    const pairs = await Promise.all(
-      items.map(async (repo) => [repo.id, await apiGet<ProjectConversation[]>(`/api/repos/${repo.id}/conversations`).catch(() => [])] as const)
-    );
+    const pairs = await Promise.all(items.map(async repo =>
+      [repo.id, await readConversations(repo.id)] as const
+    ));
+    if (initial && !initial.active) return;
     const nextMap = Object.fromEntries(pairs);
+    const current = getSelectedRepoId();
+    const requested = initial && !getChatLoading() ? getSharedRepo() : current;
+    const next = items.find((repo) => repo.id === requested) ?? items.find((repo) => repo.id === current) ?? items[0];
+    if (getChatLoading()) return;
+    setRepos(items);
     setConversationMap(nextMap);
-    setExpandedRepoIds((current) => {
-      const firstRepoId = items[0]?.id;
-      return firstRepoId && Object.keys(current).length === 0 ? { [firstRepoId]: true } : current;
-    });
-    setSelectedRepoId((current) => current || items[0]?.id || "");
-    setSelectedConversationId((current) => current || (items[0] ? nextMap[items[0].id]?.[0]?.id ?? "" : ""));
+    setSelectedRepoId(next?.id ?? "");
+    if (initial && !current && sandbox && next?.id === sandbox.initialPR.repoId) {
+      preserveWorkspaceSelectionRef.current = true;
+      setWorkspaceTab("PR");
+      setSelectedWorkspaceItem({ type: "pr", id: sandbox.initialPR.id });
+    }
+    const conversations = next ? nextMap[next.id] : [];
+    setSelectedConversationId((previous) =>
+      current === next?.id && (isDraftConversationId(previous) || conversations.some((item) => item.id === previous))
+        ? previous
+        : conversations[0]?.id ?? ""
+    );
+    if (next && (initial || next.id !== current)) {
+      setExpandedRepoIds((expanded) => ({ ...expanded, [next.id]: true }));
+    }
+  }
+
+  async function readConversations(repoId: string) {
+    try {
+      return await apiGet<ProjectConversation[]>(`/api/repos/${repoId}/conversations`);
+    } catch (error) {
+      setWorkspaceError("刷新会话列表失败，已保留现有会话。" + getFriendlyError(error));
+      return getConversations()[repoId] ?? [];
+    }
   }
 
   async function loadRepoConversations(repoId: string) {
-    const conversations = await apiGet<ProjectConversation[]>(`/api/repos/${repoId}/conversations`).catch(() => []);
+    const conversations = await readConversations(repoId);
     setConversationMap((items) => ({ ...items, [repoId]: conversations }));
     return conversations;
   }
 
   async function loadRepoData(repoId: string) {
     const [issueItems, prItems, runItems] = await Promise.all([
-      apiGet<Issue[]>(`/api/repos/${repoId}/issues`).catch(() => []),
-      apiGet<PullRequest[]>(`/api/repos/${repoId}/pull-requests`).catch(() => []),
-      apiGet<WorkflowRun[]>(`/api/repos/${repoId}/workflow-runs`).catch(() => [])
+      apiGet<Issue[]>(`/api/repos/${repoId}/issues`).catch(() => null),
+      apiGet<PullRequest[]>(`/api/repos/${repoId}/pull-requests`).catch(() => null),
+      apiGet<WorkflowRun[]>(`/api/repos/${repoId}/workflow-runs`).catch(() => null)
     ]);
-    setIssues(issueItems);
-    setPrs(prItems);
-    setRuns(runItems);
+    if (getSelectedRepoId() !== repoId) return;
+    const failed = [!issueItems && "Issue", !prItems && "PR", !runItems && "CI"].filter((value): value is string => !!value);
+    setRepoLoad({ id: repoId, failed });
+    setIssues(issueItems ?? []);
+    setPrs(prItems ?? []);
+    setRuns(runItems ?? []);
   }
 
   async function loadSkillRuntime() {
@@ -581,6 +601,7 @@ export default function DashboardPage() {
       apiGet<TeamMember[]>(`/api/repos/${repoId}/team-members`).catch(() => []),
       apiGet<KnowledgeItem[]>(`/api/repos/${repoId}/knowledge`).catch(() => [])
     ]);
+    if (getSelectedRepoId() !== repoId) return;
     setTeamMembers(members);
     setKnowledgeItems(knowledge);
     setMemoryNotes(
@@ -606,11 +627,13 @@ export default function DashboardPage() {
         params.set("center_id", center.id);
       }
       const graph = await apiGet<KnowledgeGraphResponse>(`/api/repos/${repoId}/knowledge/graph?${params.toString()}`);
+      if (getSelectedRepoId() !== repoId) return null;
       setKnowledgeGraphByRepo((items) => ({ ...items, [repoId]: graph }));
       const preferred = center ? graph.nodes.find((node) => node.type === center.type && node.id === center.id) : graph.nodes[0];
       setSelectedGraphNodeKey(preferred ? knowledgeGraphNodeKey(preferred) : null);
       return graph;
     } catch (error) {
+      if (getSelectedRepoId() !== repoId) return null;
       setGraphError(getFriendlyError(error));
       setKnowledgeGraphByRepo((items) => ({ ...items, [repoId]: null }));
       return null;
@@ -683,14 +706,6 @@ export default function DashboardPage() {
     }
   }
 
-  function welcomeMessage(repo: Repository, conversation?: ProjectConversation): ChatMessage {
-    return {
-      id: `welcome-${repo.id}-${conversation?.id ?? "default"}`,
-      role: "assistant",
-      content: `已连接到仓库 **${repo.full_name}**${conversation ? `（会话：${conversation.title}）` : ""}。你可以直接询问 Issue 分诊、PR 风险审查、CI 排障、项目文档检索或研发周报。`
-    };
-  }
-
   async function loadChatHistory(repo: Repository, conversation: ProjectConversation) {
     const historyLoadVersion = ++historyLoadVersionRef.current;
     if (getChatLoading()) return;
@@ -714,11 +729,11 @@ export default function DashboardPage() {
 
     const [history, feedbackRows] = await Promise.all([
       loadCompleteHistory(),
-      apiGet<ChatFeedbackRecord[]>(`/api/chat/feedback?repo_id=${repo.id}&conversation_id=${conversation.id}&limit=200`)
+      apiGet<ChatFeedbackRecord[]>(`/api/chat/feedback?repo_id=${repo.id}&conversation_id=${conversation.id}&limit=200`).catch(() => [])
     ]);
     if (historyLoadVersion !== historyLoadVersionRef.current || getChatLoading()) return;
     if (!history.length) {
-      setMessages([welcomeMessage(repo, conversation)]);
+      setMessages([]);
       return;
     }
     const feedbackByMessage = new Map(feedbackRows.map((item) => [item.assistant_message_id, item]));
@@ -728,6 +743,9 @@ export default function DashboardPage() {
         .map((item) => ({
           id: item.id,
           messageId: item.id,
+          runId: item.run_id,
+          citations: item.citations,
+          ...replySources.current.get(item.id),
           role: item.role,
           content: item.content,
           route: item.route ?? undefined,
@@ -746,7 +764,11 @@ export default function DashboardPage() {
   }
   /* eslint-disable react-hooks/exhaustive-deps */
   useEffect(() => {
-    loadRepos().catch(() => setRepos([]));
+    const initial = { active: true };
+    void loadRepos(initial)
+      .catch((error) => { if (initial.active) reportFailure(error); })
+      .finally(() => { if (initial.active) setInitializing(false); });
+    return () => { initial.active = false; };
   }, []);
 
   useEffect(() => {
@@ -756,18 +778,24 @@ export default function DashboardPage() {
   }, [workspaceTab]);
 
   useEffect(() => {
+    setRepoLoad(null);
+    setIssues([]);
+    setPrs([]);
+    setRuns([]);
+    setTeamMembers([]);
+    setMemoryNotes([]);
+    setKnowledgeItems([]);
+    setMemberDraft({ name: "", role: "", strengths: "", techStack: "" });
+    setMemoryDraft({ title: "", content: "" });
     if (selectedRepo?.id) {
       void loadRepoData(selectedRepo.id);
       void loadProjectKnowledge(selectedRepo.id);
       void loadProjectIndexState(selectedRepo.id);
       void loadKnowledgeGraph(selectedRepo.id);
-      if (!promptStateByRepo[selectedRepo.id]) {
+      if (canRun && !promptStateByRepo[selectedRepo.id]) {
         loadPromptSuggestions(selectedRepo.id).catch(() => undefined);
       }
     } else {
-      setTeamMembers([]);
-      setMemoryNotes([]);
-      setKnowledgeItems([]);
       setKnowledgeGraphByRepo({});
       setSelectedGraphNodeKey(null);
       setMessages([]);
@@ -775,33 +803,17 @@ export default function DashboardPage() {
   }, [selectedRepo?.id]);
 
   useEffect(() => {
-    if (!loadingPrompts) {
-      setPromptLoadingDots(".");
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setPromptLoadingDots((current) => (current.length >= 3 ? "." : `${current}.`));
-    }, 360);
-    return () => window.clearInterval(timer);
-  }, [loadingPrompts]);
-
-  useEffect(() => {
-    if (!selectedRepo?.id) return;
-    if (isDraftConversation) return;
-    const conversations = conversationMap[selectedRepo.id] ?? [];
-    if (conversations.length === 0) {
-      loadRepoConversations(selectedRepo.id).then((items) => {
-        setSelectedConversationId((current) => (items.some((item) => item.id === current) ? current : items[0]?.id || ""));
-      });
-      return;
-    }
-    if (!conversations.some((item) => item.id === selectedConversationId)) {
-      setSelectedConversationId(conversations[0].id);
+    if (!selectedRepo?.id || isDraftConversation) return;
+    // An empty conversation list is a valid result for a newly connected repository.
+    const conversations = conversationMap[selectedRepo.id];
+    if (conversations && !conversations.some((item) => item.id === selectedConversationId)) {
+      setSelectedConversationId(conversations[0]?.id ?? "");
     }
   }, [selectedRepo?.id, conversationMap, selectedConversationId, isDraftConversation]);
 
   useEffect(() => {
     if (isDraftConversation) return;
+    if (!selectedConversation && !getChatLoading()) setMessages([]);
     if (skipHistoryLoadRef.current) {
       skipHistoryLoadRef.current = false;
       return;
@@ -810,9 +822,9 @@ export default function DashboardPage() {
       let active = true;
       const historyLoad = loadChatHistory(selectedRepo, selectedConversation);
       const historyLoadVersion = historyLoadVersionRef.current;
-      historyLoad.catch(() => {
+      historyLoad.catch((error) => {
         if (active && historyLoadVersion === historyLoadVersionRef.current && !getChatLoading()) {
-          setMessages([welcomeMessage(selectedRepo, selectedConversation)]);
+          reportFailure(error);
         }
       });
       return () => {
@@ -825,7 +837,8 @@ export default function DashboardPage() {
   /* eslint-enable react-hooks/exhaustive-deps */
   useEffect(() => {
     setWorkspaceQuery("");
-    setWorkspaceStatus("all");
+    setWorkspaceStatus(shortcutFilter.current ?? "all");
+    shortcutFilter.current = null;
     setWorkspaceOwner("all");
     setWorkspaceTime("all");
     if (preserveWorkspaceSelectionRef.current) {
@@ -846,67 +859,8 @@ export default function DashboardPage() {
   }, [selectedRepo?.id, workspaceTab]);
 
   useEffect(() => {
-    const node = chatScrollRef.current;
-    if (!node) return;
-    node.scrollTo({ top: node.scrollHeight, behavior: loading ? "smooth" : "auto" });
-  }, [messages, loading]);
-
-  useEffect(() => {
-    if (promptSuggestions.length === 0) {
-      setVisiblePromptCount(5);
-      return;
-    }
-    function updateVisiblePromptCount() {
-      const row = promptRowRef.current;
-      const measure = promptMeasureRef.current;
-      if (!row || !measure) return;
-      const rowWidth = row.clientWidth;
-      const chips = Array.from(measure.querySelectorAll<HTMLButtonElement>("[data-prompt-chip-measure]"));
-      if (!rowWidth || chips.length === 0) return;
-      const gap = 8;
-      let usedWidth = 0;
-      let nextCount = 0;
-      for (const chip of chips) {
-        const chipWidth = Math.ceil(chip.getBoundingClientRect().width);
-        const widthWithGap = chipWidth + (nextCount > 0 ? gap : 0);
-        if (nextCount === 0 || usedWidth + widthWithGap <= rowWidth) {
-          usedWidth += widthWithGap;
-          nextCount += 1;
-          continue;
-        }
-        break;
-      }
-      setVisiblePromptCount(Math.min(promptSuggestions.length, Math.max(1, nextCount)));
-    }
-    const frame = window.requestAnimationFrame(updateVisiblePromptCount);
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && promptRowRef.current) {
-      observer = new ResizeObserver(updateVisiblePromptCount);
-      observer.observe(promptRowRef.current);
-    }
-    window.addEventListener("resize", updateVisiblePromptCount);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener("resize", updateVisiblePromptCount);
-    };
-  }, [promptSuggestions, loadingPrompts]);
-
-  function startResize(event: MouseEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = workspaceWidth;
-    function onMove(moveEvent: globalThis.MouseEvent) {
-      const delta = startX - moveEvent.clientX;
-      setWorkspaceWidth(Math.min(620, Math.max(320, startWidth + delta)));
-    }
-    function onUp() {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    }
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  }
+    setReviewId(null);
+  }, [selectedRepo?.id, selectedConversationId]);
 
   function toggleCategory(key: string) {
     setCollapsedGroups((items) => ({ ...items, [key]: !items[key] }));
@@ -914,14 +868,16 @@ export default function DashboardPage() {
 
   async function selectProject(repo: Repository) {
     setSelectedRepoId(repo.id);
-    setExpandedRepoIds((items) => ({ ...items, [repo.id]: !items[repo.id] }));
-    const conversations = conversationMap[repo.id]?.length ? conversationMap[repo.id] : await loadRepoConversations(repo.id);
+    setExpandedRepoIds((items) => ({ ...items, [repo.id]: true }));
+    const conversations = conversationMap[repo.id] ?? await loadRepoConversations(repo.id);
+    if (getSelectedRepoId() !== repo.id) return;
     setSelectedConversationId((current) => (conversations.some((item) => item.id === current) ? current : conversations[0]?.id || ""));
   }
 
   async function selectConversation(repo: Repository, conversation: ProjectConversation) {
     setSelectedRepoId(repo.id);
     setExpandedRepoIds((items) => ({ ...items, [repo.id]: true }));
+    if (selectedConversationId !== conversation.id) setMessages([]);
     setSelectedConversationId(conversation.id);
     await apiPost(`/api/repos/${repo.id}/select`, {});
   }
@@ -935,12 +891,11 @@ export default function DashboardPage() {
   }
 
   async function removeConversation(repo: Repository, conversation: ProjectConversation) {
-    const confirmed = window.confirm(`确定删除会话“${conversation.title}”吗？\n\n只会删除这个会话的聊天上下文，不会删除项目知识库。`);
-    if (!confirmed) return;
     const result = await apiDelete<ConversationDeleteResult>(`/api/repos/${repo.id}/conversations/${conversation.id}`);
     setConversationMap((items) => ({ ...items, [repo.id]: result.conversations }));
     if (selectedConversationId === conversation.id) {
       setSelectedRepoId(repo.id);
+      setMessages([]);
       setSelectedConversationId(result.active_conversation_id);
     }
   }
@@ -1000,13 +955,6 @@ export default function DashboardPage() {
     }
   }
 
-  async function removeKnowledgeItem(item: KnowledgeItem) {
-    if (!selectedRepo) return;
-    await apiDelete(`/api/repos/${selectedRepo.id}/knowledge/${item.id}?source_type=${encodeURIComponent(item.source_type)}`);
-    await loadProjectKnowledge(selectedRepo.id);
-    await loadKnowledgeGraph(selectedRepo.id);
-  }
-
   async function refreshSelectedRepo() {
     if (!selectedRepo) return;
     setSyncing(true);
@@ -1022,15 +970,16 @@ export default function DashboardPage() {
         loadRepoData(selectedRepo.id),
         loadProjectKnowledge(selectedRepo.id),
         loadProjectIndexState(selectedRepo.id),
-        loadKnowledgeGraph(selectedRepo.id),
-        loadRepoConversations(selectedRepo.id)
+        loadKnowledgeGraph(selectedRepo.id)
       ]);
       setPromptStateByRepo((items) => {
         const next = { ...items };
         delete next[selectedRepo.id];
         return next;
       });
-      await loadPromptSuggestions(selectedRepo.id);
+      if (canRun) await loadPromptSuggestions(selectedRepo.id);
+    } catch (error) {
+      reportFailure(error);
     } finally {
       setSyncing(false);
     }
@@ -1081,7 +1030,7 @@ export default function DashboardPage() {
         loadProjectKnowledge(connected.repo_id),
         loadProjectIndexState(connected.repo_id)
       ]);
-      const conversations = await loadRepoConversations(connected.repo_id);
+      const conversations = getConversations()[connected.repo_id] ?? [];
       setSelectedRepoId(connected.repo_id);
       setSelectedConversationId(conversations[0]?.id || "");
       setExpandedRepoIds((items) => ({ ...items, [connected.repo_id]: true }));
@@ -1102,7 +1051,7 @@ export default function DashboardPage() {
                 : connected.sync_status === "failed"
                   ? `仓库已连接，但业务数据同步失败。${connected.message}`
                   : "已连接仓库，业务数据尚未同步";
-      const codePathDetail = connected.local_path ? `代码路径：${connected.local_path}` : "代码同步和代码图分析已在后台启动";
+      const codePathDetail = sandbox ? "仅在浏览器中模拟接入" : connected.local_path ? `代码路径：${connected.local_path}` : "代码同步和代码图分析已在后台启动";
       setAddProjectStatus({
         type: "success",
         title: "连接成功",
@@ -1116,14 +1065,7 @@ export default function DashboardPage() {
   }
 
   async function removeRepo(repo: Repository) {
-    const confirmed = window.confirm(`确定移除项目「${repo.full_name}」吗？\n\n这会删除本地保存的项目、Issue、PR、CI、分析结果和对话记录。`);
-    if (!confirmed) return;
-    try {
-      await apiDelete(`/api/repos/${repo.id}`);
-    } catch (error) {
-      window.alert(`删除项目失败：${getFriendlyError(error)}`);
-      return;
-    }
+    await apiDelete(`/api/repos/${repo.id}`);
     const remainingRepos = repos.filter((item) => item.id !== repo.id);
     setRepos(remainingRepos);
     setConversationMap((items) => {
@@ -1213,7 +1155,7 @@ export default function DashboardPage() {
 
   function recentChatHistory() {
     return messages
-      .filter((item) => !item.id.startsWith("welcome-") && item.content.trim())
+      .filter((item) => item.content.trim())
       .slice(-8)
       .map((item) => ({ role: item.role, content: item.content }));
   }
@@ -1321,6 +1263,7 @@ export default function DashboardPage() {
           }
           if (event === "final") {
             const data = rawData as ChatStreamFinal;
+            rememberSources(data);
             setMessages((items) =>
               items.map((item) =>
                 item.id === assistantId
@@ -1335,6 +1278,8 @@ export default function DashboardPage() {
                       modelUsage: data.model_usage,
                       contextDiagnostics: data.context_diagnostics,
                       messageId: data.message_id,
+                      citations: data.citations,
+                      runId: data.run_id,
                       contextCollapsed: true,
                       traceCollapsed: true,
                       responsePending: false
@@ -1473,6 +1418,7 @@ export default function DashboardPage() {
           }
           if (event === "final") {
             const data = rawData as ChatStreamFinal;
+            rememberSources(data);
             setMessages((items) =>
               items.map((item) =>
                 item.id === messageId
@@ -1483,6 +1429,8 @@ export default function DashboardPage() {
                       toolCalls: data.tool_calls,
                       traceItems: finalizedTraceItems(data.agent_events, item.traceItems),
                       messageId: data.message_id,
+                      citations: data.citations,
+                      runId: data.run_id,
                       traceCollapsed: true,
                       responsePending: false,
                       planStatus: data.route === "error" ? "error" : "done"
@@ -1534,7 +1482,9 @@ export default function DashboardPage() {
         const people = [...(issue.assignees ?? []), issue.author ?? ""];
         return (
           matchesQuery(workspaceQuery, [issue.title, issue.body, issue.state, ...(issue.labels ?? [])]) &&
-          matchesStatus(workspaceStatus, issue.state) &&
+          (workspaceStatus === "handled" ? ["accepted", "closed"].includes(classifyIssue(issue))
+            : workspaceStatus === "rejected" ? classifyIssue(issue) === "rejected"
+            : matchesStatus(workspaceStatus, issue.state)) &&
           matchesOwner(workspaceOwner, people) &&
           matchesTime(workspaceTime, issue.updated_at ?? issue.created_at)
         );
@@ -1583,736 +1533,360 @@ export default function DashboardPage() {
   const analysisModalIssue = analysisModalIssueId ? issues.find((item) => item.id === analysisModalIssueId) : undefined;
   const analysisModalPr = analysisModalPrId ? prs.find((item) => item.id === analysisModalPrId) : undefined;
   const analysisModalRun = analysisModalRunId ? runs.find((item) => item.id === analysisModalRunId) : undefined;
-  const isEmptyConversation = messages.length === 0 || (messages.length === 1 && messages[0]?.id.startsWith("welcome-"));
+  const isEmptyConversation = messages.length === 0;
   const indexSnoozed = Boolean(
     selectedProjectIndexState?.snoozed_until && new Date(selectedProjectIndexState.snoozed_until).getTime() > Date.now()
   );
 
-  function jumpToContextTab(tab: WorkspaceTab) {
-    setWorkspaceTab(tab);
-    setIsInspectorOpen(true);
+  const dataPending = initializing || Boolean(selectedRepo && repoLoad?.id !== selectedRepo.id);
+  const tabFailed = Boolean(repoLoad?.failed.includes(workspaceTab));
+  function count(tab: string, items: unknown[]) {
+    return dataPending || repoLoad?.failed.includes(tab) ? null : items.length;
+  }
+
+  function openDetail(item: WorkspaceSelection) {
+    detailOrigin.current = { id: item.id, scrollTop: contextList.current?.scrollTop ?? 0 };
+    setSelectedWorkspaceItem(item);
+  }
+
+  useLayoutEffect(() => {
+    const list = contextList.current;
+    if (!list) return;
+    if (hasWorkspaceDetail) {
+      list.scrollTop = 0;
+      if (!sandbox || detailOrigin.current) {
+        list.querySelector<HTMLElement>("[data-detail-heading]")?.focus({ preventScroll: true });
+      }
+    } else if (detailOrigin.current) {
+      const { id, scrollTop } = detailOrigin.current;
+      detailOrigin.current = null;
+      const target = document.getElementById("workspace-item-" + id);
+      if (target && list.contains(target)) {
+        list.scrollTop = scrollTop;
+        target.focus({ preventScroll: true });
+      }
+    }
+  }, [hasWorkspaceDetail]);
+
+  const traceIndex = reviewId ? messages.findIndex((item) => item.id === reviewId) : -1;
+  const traceMessage = traceIndex >= 0 ? messages[traceIndex] : null;
+  const latestTrace = [...messages].reverse().find((item) => item.role === "assistant" && (item.traceItems?.length || item.route || item.runId || item.toolCalls?.length));
+
+  function sourceAction({ type, id }: Record<string, string>) {
+    if (dataPending || !id) return;
+    const open = (tab: WorkspaceTab, item: WorkspaceSelection) => () => {
+      setReviewId(null);
+      preserveWorkspaceSelectionRef.current = tab !== workspaceTab;
+      setWorkspaceTab(tab);
+      openDetail(item);
+      layout.openInspector();
+    };
+    if (type === "issue" && issues.some(item => item.id === id)) return open("Issue", { type: "issue", id });
+    if (type === "pull_request" && prs.some(item => item.id === id)) return open("PR", { type: "pr", id });
+    if (type === "workflow_run" && runs.some(item => item.id === id)) return open("CI", { type: "ci", id });
+  }
+
+  function showTrace(id: string) {
+    setReviewId(id);
+    setMessages((current) => current.map((item) => item.id === id ? { ...item, traceCollapsed: false } : item));
+    layout.openInspector();
+  }
+
+  function browse(tab: WorkspaceTab, status: string) {
+    setReviewId(null);
+    setSelectedWorkspaceItem(null);
+    setWorkspaceQuery("");
+    setWorkspaceOwner("all");
+    setWorkspaceTime("all");
+    setCollapsedGroups({});
+    if (workspaceTab === tab) setWorkspaceStatus(status);
+    else {
+      shortcutFilter.current = status;
+      setWorkspaceTab(tab);
+    }
+    layout.openInspector();
   }
 
   return (
-    <div
-      className="animate__animated animate__fadeIn animate__faster relative grid h-[calc(100vh-80px)] min-h-[600px] overflow-hidden rounded-2xl border border-border bg-card/85 shadow-elevated backdrop-blur-sm"
-      style={{
-        gridTemplateColumns: `${isSidebarCollapsed ? "56px" : "248px"} minmax(0,1fr)`,
-        transition: "grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1)"
-      }}
-    >
+    <div ref={layout.root} className="flex h-[calc(100dvh-52px)] min-h-0 min-w-0">
+      <WorkbenchPanel side="projects" layout={layout}>
+        <ProjectSidebar
+          drawer={layout.drawer === "projects"} pending={initializing} loading={loading} syncing={syncing}
+          repos={repos} active={selectedRepo} conversationId={selectedConversationId}
+          expanded={expandedRepoIds} conversationMap={conversationMap}
+          onConnect={openAddProject}
+          onSync={refreshSelectedRepo}
+          onToggle={(repo) => setExpandedRepoIds((expanded) => ({
+            ...expanded, [repo.id]: !(expanded[repo.id] ?? selectedRepo?.id === repo.id)
+          }))}
+          onSelect={(repo) => {
+            layout.closeDrawer();
+            void selectProject(repo).catch(reportFailure);
+          }}
+          onNew={(repo) => {
+            layout.closeDrawer();
+            void addConversation(repo).catch(reportFailure);
+          }}
+          onOpen={(repo, conversation) => {
+            layout.closeDrawer();
+            void selectConversation(repo, conversation).catch(reportFailure);
+          }}
+          onRemove={(repo) => setRemoval({ repo })}
+          onDelete={(repo, conversation) => setRemoval({ repo, conversation })}
+        />
+      </WorkbenchPanel>
 
-      <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-border bg-muted/35">
-        <div className={`border-b border-border ${isSidebarCollapsed ? "p-2" : "px-3.5 py-3"}`}>
-          <div className={`flex items-center ${isSidebarCollapsed ? "flex-col gap-2" : "justify-between gap-2"}`}>
-            {!isSidebarCollapsed && (
-              <div className="min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">Projects & Sessions</div>
-                <div className="truncate text-sm font-semibold text-foreground">项目与会话</div>
+      {knowledgeRemoval && selectedRepo && <KnowledgeRemoval item={knowledgeRemoval} repoId={selectedRepo.id}
+        onClose={() => setKnowledgeRemoval(undefined)}
+        onRemoved={() => {
+          void loadProjectKnowledge(selectedRepo.id);
+          void loadKnowledgeGraph(selectedRepo.id);
+        }} />}
+      {removal && <RemovalDialog target={removal} onClose={() => setRemoval(undefined)}
+        onRemove={({ repo, conversation }) => conversation ? removeConversation(repo, conversation) : removeRepo(repo)} />}
+
+      <Conversation
+        layout={layout} repo={selectedRepo} conversationId={selectedConversation?.id}
+        title={selectedConversation?.title} pending={initializing} error={workspaceError}
+        clearError={() => setWorkspaceError(null)} onConnect={openAddProject}
+        counts={[
+          count("Issue", openIssues), count("PR", openPrs), count("CI", failedRuns),
+          count("Issue", handledIssues), count("Issue", rejectedIssues), count("PR", mergedPrs)
+        ]}
+        onBrowse={browse} onTrace={showTrace} sourceAction={sourceAction}
+        messages={messages} draft={message} setDraft={setMessage} loading={loading}
+        planMode={planMode} togglePlan={() => setPlanMode((value) => !value)}
+        onStop={stopAgentResponse} canStop={Boolean(streamAbortRef.current)}
+        onSend={(text) => { void (planMode ? createWorkflowPlan(text) : askAgent(text)).catch(reportFailure); }}
+        onExecute={(id) => void executeWorkflowPlan(id).catch(reportFailure)}
+        onDiagnostics={toggleContextDiagnostics}
+        onFeedback={(id, feedback) => setMessages((current) => current.map((item) => item.id === id ? { ...item, feedback } : item))}
+        suggestions={promptSuggestions} loadingPrompts={loadingPrompts} refreshPrompts={refreshPromptSuggestions}
+      >
+        {canSync && selectedRepo && isEmptyConversation && selectedProjectIndexState && !indexSnoozed && selectedProjectIndexState.status !== "ready" && (
+          <MemoryIndexPromptCard
+            repo={selectedRepo}
+            state={selectedProjectIndexState}
+            scanning={indexScanningRepoId === selectedRepo.id || selectedProjectIndexState.status === "building"}
+            error={indexActionError}
+            onStartScan={startProjectIndexScan}
+            onSnooze={snoozeProjectIndexPrompt}
+          />
+        )}
+      </Conversation>
+
+      <WorkbenchPanel side="inspector" layout={layout}>
+        <InspectorHeader
+          drawer={layout.drawer === "inspector"} active={workspaceTab}
+          disabled={!selectedRepo || !canSync} syncing={syncing} onRefresh={refreshSelectedRepo}
+          reviewing={Boolean(traceMessage)} hasTrace={Boolean(latestTrace)}
+          onView={(reviewing) => {
+            if (reviewing && latestTrace) showTrace(latestTrace.id);
+            else setReviewId(null);
+          }}
+          changeTab={(tab) => {
+            if (tab === "图谱" && selectedRepo && selectedWorkspaceItem) {
+              const center = workspaceSelectionToGraphCenter(selectedWorkspaceItem);
+              if (center) void loadKnowledgeGraph(selectedRepo.id, center);
+            }
+            if (tab === workspaceTab) setSelectedWorkspaceItem(null);
+            setWorkspaceTab(tab);
+          }}
+        />
+        {traceMessage ? (
+          <TracePanel key={traceMessage.id} item={traceMessage} onToggle={() => toggleAssistantTrace(traceMessage.id)}
+            question={messages[traceIndex - 1]?.role === "user" ? messages[traceIndex - 1].content : undefined} />
+        ) : !selectedRepo && workspaceTab !== "技能&MCP" ? (
+          <div className="p-4"><EmptyWorkspaceState label={initializing ? "正在加载…" : "请先选择仓库"} /></div>
+        ) : dataPending && ["Issue", "PR", "CI"].includes(workspaceTab) ? (
+          <p role="status" className="p-4 text-sm text-muted-foreground">正在加载仓库内容…</p>
+        ) : tabFailed ? (
+          <div role="alert" className="space-y-3 p-4 text-sm">
+            <p className="text-danger">{workspaceTab} 加载失败</p>
+            <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-muted"
+              onClick={() => { if (selectedRepo) { setRepoLoad(null); void loadRepoData(selectedRepo.id); } }}>
+              重新加载
+            </button>
+          </div>
+        ) : (
+          <div ref={contextList} key={selectedRepo?.id + "-" + workspaceTab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [overflow-wrap:anywhere]">
+            {!hasWorkspaceDetail && (workspaceTab === "Issue" || workspaceTab === "PR" || workspaceTab === "CI") && (
+              <WorkspaceControls
+                query={workspaceQuery}
+                status={workspaceStatus}
+                owner={workspaceOwner}
+                time={workspaceTime}
+                owners={ownerOptions}
+                activeTab={workspaceTab}
+                onQueryChange={(value) => {
+                  setWorkspaceQuery(value);
+                  setSelectedWorkspaceItem(null);
+                }}
+                onStatusChange={(value) => {
+                  setWorkspaceStatus(value);
+                  setSelectedWorkspaceItem(null);
+                }}
+                onOwnerChange={(value) => {
+                  setWorkspaceOwner(value);
+                  setSelectedWorkspaceItem(null);
+                }}
+                onTimeChange={(value) => {
+                  setWorkspaceTime(value);
+                  setSelectedWorkspaceItem(null);
+                }}
+              />
+            )}
+
+            {hasWorkspaceDetail && (
+              <WorkspaceDetail
+                issue={selectedIssue}
+                pr={selectedPr}
+                run={selectedRun}
+                analyzingIssue={Boolean(selectedIssue && analyzingIssueId === selectedIssue.id)}
+                analyzingPr={Boolean(selectedPr && analyzingPrId === selectedPr.id)}
+                analyzingRun={Boolean(selectedRun && analyzingRunId === selectedRun.id)}
+                onAnalyzeIssue={selectedIssue ? () => analyzeIssue(selectedIssue) : undefined}
+                onAnalyzePr={selectedPr ? () => analyzePr(selectedPr) : undefined}
+                onAnalyzeRun={selectedRun ? () => analyzeCi(selectedRun) : undefined}
+                onClose={() => setSelectedWorkspaceItem(null)}
+              />
+            )}
+
+            {!hasWorkspaceDetail && workspaceTab === "Issue" && (
+              <div className="mt-4 space-y-3">
+                {!filteredIssues.length && <EmptyWorkspaceState label={issues.length ? "没有匹配的 Issue" : "暂无 Issue"} />}
+                {issueCategoryMeta.map((category) => {
+                  const items = filteredIssues.filter((item) => classifyIssue(item) === category.key);
+                  const groupKey = `issue-${category.key}`;
+                  return (
+                    <CategoryGroup
+                      key={category.key}
+                      label={category.label}
+                      count={items.length}
+                      isCollapsed={collapsedGroups[groupKey] ?? false}
+                      onToggle={() => toggleCategory(groupKey)}
+                      items={items.map((item) => ({
+                        id: item.id,
+                        title: `#${item.number} ${item.title}`,
+                        meta: item.state,
+                        detail: item.body,
+                        badges: item.labels,
+                        selected: selectedWorkspaceItem?.type === "issue" && selectedWorkspaceItem.id === item.id,
+                        onClick: () => openDetail({ type: "issue", id: item.id })
+                      }))}
+                    />
+                  );
+                })}
               </div>
             )}
-            <div className={`flex items-center gap-1 ${isSidebarCollapsed ? "flex-col" : ""}`}>
-              {!isSidebarCollapsed && (
-                <Button size="xs" variant="glow" onClick={openAddProject}>
-                  <Plus className="h-3.5 w-3.5" />
-                  项目
-                </Button>
-              )}
-              <Button
-                size="iconSm"
-                variant="outline"
-                onClick={() => setIsSidebarCollapsed((value) => !value)}
-                title={isSidebarCollapsed ? "展开项目栏" : "收起项目栏"}
-              >
-                {isSidebarCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
-              </Button>
-            </div>
-          </div>
 
-          {isSidebarCollapsed && (
-            <div className="mt-3 flex flex-col items-center gap-1.5">
-              <Button size="iconSm" variant="ghost" onClick={openAddProject} title="添加项目">
-                <Plus className="h-4 w-4" />
-              </Button>
-              <Button
-                size="iconSm"
-                variant="ghost"
-                onClick={refreshSelectedRepo}
-                disabled={!selectedRepo || syncing}
-                title="刷新当前项目"
-              >
-                <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className={`min-h-0 flex-1 overflow-y-auto ${isSidebarCollapsed ? "p-2" : "p-2.5"}`}>
-          {repos.length === 0 && !isSidebarCollapsed && (
-            <div className="rounded-xl border border-dashed border-border bg-card p-3.5 text-xs leading-5 text-muted-foreground">
-              还没有项目。点击上方「+ 项目」接入 GitHub 或本地仓库。
-            </div>
-          )}
-          {repos.map((repo) => {
-            const conversations = conversationMap[repo.id] ?? [];
-            const isExpanded = expandedRepoIds[repo.id] ?? selectedRepo?.id === repo.id;
-            const isSelectedRepo = selectedRepo?.id === repo.id;
-            return isSidebarCollapsed ? (
-              <button
-                key={repo.id}
-                type="button"
-                onClick={() => selectProject(repo).catch(() => undefined)}
-                className={`mb-1.5 inline-flex h-9 w-9 items-center justify-center rounded-xl transition ${
-                  isSelectedRepo ? "bg-accent text-primary shadow-sm ring-1 ring-primary/20" : "text-muted-foreground hover:bg-card hover:text-foreground"
-                }`}
-                title={repo.full_name}
-              >
-                <Folder className="h-4 w-4" />
-              </button>
-            ) : (
-              <div key={repo.id} className="mb-1.5">
-                <div
-                  className={`group flex h-9 items-center gap-1 rounded-xl px-1.5 transition ${
-                    isSelectedRepo
-                      ? "bg-accent text-accent-foreground ring-1 ring-inset ring-primary/20"
-                      : "hover:bg-card/80"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => selectProject(repo).catch(() => undefined)}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-card"
-                  >
-                    <ChevronDown className={`h-3.5 w-3.5 transition ${isExpanded ? "" : "-rotate-90"}`} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectProject(repo).catch(() => undefined)}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                  >
-                    <Folder className={`h-3.5 w-3.5 shrink-0 ${isSelectedRepo ? "text-primary" : "text-muted-foreground"}`} />
-                    <span className="truncate text-xs font-medium text-foreground" title={repo.full_name}>
-                      {repo.name || repo.full_name}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      addConversation(repo).catch(() => undefined);
-                    }}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition hover:bg-card hover:text-foreground group-hover:opacity-100"
-                    title="新建会话"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      removeRepo(repo).catch(() => undefined);
-                    }}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 dark:hover:bg-rose-950/60"
-                    title="移除项目"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {isExpanded && (
-                  <div className="ml-5 mt-1 space-y-0.5 border-l border-border/80 pl-2">
-                    {conversations.length === 0 && <div className="px-2 py-1 text-[11px] text-muted-foreground">暂无会话</div>}
-                    {conversations.map((conversation) => (
-                      <div key={conversation.id} className="group/conversation flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => selectConversation(repo, conversation).catch(() => undefined)}
-                          className={`flex h-7 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 text-left text-xs transition ${
-                            selectedConversationId === conversation.id
-                              ? "bg-card font-semibold text-primary shadow-sm ring-1 ring-border"
-                              : "text-muted-foreground hover:bg-card/70 hover:text-foreground"
-                          }`}
-                          title={conversation.title}
-                        >
-                          <span className="truncate">{conversation.title}</span>
-                          <span className="shrink-0 text-[10px] opacity-70">{formatRelativeTime(conversation.updated_at)}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeConversation(repo, conversation).catch(() => undefined)}
-                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover/conversation:opacity-100 dark:hover:bg-rose-950/60"
-                          title="删除会话"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {!hasWorkspaceDetail && workspaceTab === "PR" && (
+              <div className="mt-4 space-y-3">
+                {!filteredPrs.length && <EmptyWorkspaceState label={prs.length ? "没有匹配的 PR" : "暂无 PR"} />}
+                {prCategoryMeta.map((category) => {
+                  const items = filteredPrs.filter((item) => classifyPr(item) === category.key);
+                  const groupKey = `pr-${category.key}`;
+                  return (
+                    <CategoryGroup
+                      key={category.key}
+                      label={category.label}
+                      count={items.length}
+                      isCollapsed={collapsedGroups[groupKey] ?? false}
+                      onToggle={() => toggleCategory(groupKey)}
+                      items={items.map((item) => ({
+                        id: item.id,
+                        title: `#${item.number} ${item.title}`,
+                        meta: item.merged_at ? "merged" : item.state,
+                        detail: item.body,
+                        badges: [item.author, item.head_branch].filter(Boolean) as string[],
+                        selected: selectedWorkspaceItem?.type === "pr" && selectedWorkspaceItem.id === item.id,
+                        onClick: () => openDetail({ type: "pr", id: item.id })
+                      }))}
+                    />
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            )}
 
-        {!isSidebarCollapsed && (
-          <div className="border-t border-border p-2.5">
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full"
-              onClick={refreshSelectedRepo}
-              disabled={!selectedRepo || syncing}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "同步数据中..." : "同步当前仓库"}
-            </Button>
-          </div>
-        )}
-      </aside>
-
-
-      <section
-        className="grid min-h-0 min-w-0 bg-background/50"
-        style={{
-          gridTemplateColumns: isInspectorOpen ? `minmax(380px,1fr) 6px min(${workspaceWidth}px,calc(100% - 386px))` : "minmax(0,1fr)",
-          gridTemplateRows: "auto minmax(0,1fr)"
-        }}
-      >
-
-        <section className="gs-pulse-container col-start-1 row-start-1 shrink-0 border-b border-border bg-card/80 px-4 py-3 backdrop-blur-sm">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="gs-gradient-text text-sm font-bold tracking-tight">
-                {selectedRepo?.full_name || "未选择仓库"}
-              </span>
-              {selectedConversation && <Badge variant="secondary">会话：{selectedConversation.title}</Badge>}
-              {loading && (
-                <Badge variant="accent">
-                  <span className="gs-pulse-dot h-1.5 w-1.5 rounded-full bg-primary text-primary" />
-                  Agent 执行中
-                </Badge>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button size="xs" variant="outline" onClick={openAddProject}>
-                管理项目
-              </Button>
-              <Button
-                size="xs"
-                variant={isInspectorOpen ? "secondary" : "outline"}
-                onClick={() => setIsInspectorOpen((value) => !value)}
-                title={isInspectorOpen ? "收起右侧上下文检查器" : "展开右侧上下文检查器"}
-              >
-                {isInspectorOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-                <span>{isInspectorOpen ? "隐藏上下文" : "展开上下文"}</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="gs-pulse-grid mt-2.5">
-            <PulseChip icon={ListTodo} label="待处理 Issue" value={openIssues.length} onClick={() => jumpToContextTab("Issue")} />
-            <PulseChip icon={GitPullRequest} label="待 Review PR" value={openPrs.length} onClick={() => jumpToContextTab("PR")} />
-            <PulseChip icon={AlertTriangle} label="失败 CI" value={failedRuns.length} tone={failedRuns.length > 0 ? "danger" : "default"} onClick={() => jumpToContextTab("CI")} />
-            <PulseChip icon={CheckCircle2} label="已处理 Issue" value={handledIssues.length} tone="success" onClick={() => jumpToContextTab("Issue")} />
-            <PulseChip icon={XCircle} label="已拒绝 Issue" value={rejectedIssues.length} onClick={() => jumpToContextTab("Issue")} />
-            <PulseChip icon={CheckCircle2} label="已合并 PR" value={mergedPrs.length} tone="success" onClick={() => jumpToContextTab("PR")} />
-          </div>
-        </section>
-
-
-        <section className="col-start-1 row-start-2 flex min-h-0 min-w-0 flex-col">
-          <div ref={chatScrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-            <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-              {messages.map((item) => {
-                const isWelcome = item.id.startsWith("welcome-");
-                const traceItems = item.traceItems ?? [];
-                const failedTools = (item.toolCalls ?? []).filter((call) => call.status === "error");
-                const failedToolTitle = failedTools.map((call) => `${call.tool_name}: ${call.error ?? "failed"}`).join("\n");
-                return (
-                  <div
+            {!hasWorkspaceDetail && workspaceTab === "CI" && (
+              <div className="mt-4 space-y-2">
+                {filteredRuns.length === 0 && <EmptyWorkspaceState label="暂无 CI 运行记录" />}
+                {filteredRuns.map((item) => (
+                  <WorkspaceItemButton
                     key={item.id}
-                    className={`animate__animated animate__fadeInUp animate__faster flex items-start gap-2.5 ${
-                      item.role === "user" ? "justify-end" : "justify-start"
-                    }`}
-                  >
-                    {item.role === "assistant" && (
-                      <span className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-accent text-primary shadow-sm sm:flex">
-                        <Bot className="h-4 w-4" />
-                      </span>
-                    )}
-                    <div
-                      className={`px-4 py-3 text-sm leading-7 ${
-                        item.role === "user"
-                          ? "max-w-[82%] rounded-2xl rounded-tr-sm bg-primary text-primary-foreground shadow-sm"
-                          : isWelcome
-                            ? "w-full max-w-none rounded-2xl border border-border bg-card/90 text-foreground shadow-card"
-                            : "max-w-[88%] rounded-2xl rounded-tl-sm border border-border bg-card text-foreground shadow-card"
-                      }`}
-                    >
-                      {item.role === "assistant" ? (
-                        <>
-                          {item.workflowPlan && (
-                            <WorkflowPlanCard
-                              plan={item.workflowPlan}
-                              status={item.planStatus ?? "ready"}
-                              disabled={loading || Boolean(item.responsePending) || item.planStatus === "done"}
-                              onExecute={() => executeWorkflowPlan(item.id)}
-                            />
-                          )}
-                          {item.content.trim() ? (
-                            <div className={item.workflowPlan ? "mt-3" : ""}>
-                              <MarkdownMessage content={item.content} />
-                            </div>
-                          ) : traceItems.length === 0 ? (
-                            <div className="flex items-center gap-2 text-muted-foreground">
-                              <span className="gs-pulse-dot h-2 w-2 rounded-full bg-primary text-primary" />
-                              Agent 正在分析...
-                            </div>
-                          ) : null}
-                        </>
-                      ) : (
-                        <div className="whitespace-pre-wrap">{item.content}</div>
-                      )}
+                    item={{
+                      id: item.id,
+                      title: item.name,
+                      meta: item.conclusion || item.status,
+                      detail: item.logs_text,
+                      selected: selectedWorkspaceItem?.type === "ci" && selectedWorkspaceItem.id === item.id,
+                      onClick: () => openDetail({ type: "ci", id: item.id })
+                    }}
+                  />
+                ))}
+              </div>
+            )}
 
-                      {item.route && (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2 text-[11px] text-muted-foreground">
-                          <Badge variant="outline">route: {item.route}</Badge>
-                          <Badge variant="secondary">tools: {item.toolCalls?.length ?? 0}</Badge>
-                          {failedTools.length > 0 && (
-                            <Badge variant="destructive" title={failedToolTitle}>
-                              failed: {failedTools.length}
-                            </Badge>
-                          )}
-                        </div>
-                      )}
+            {!hasWorkspaceDetail && workspaceTab === "团队" && (
+              <TeamWorkspace
+                members={teamMembers}
+                draft={memberDraft}
+                onDraftChange={setMemberDraft}
+                onAddMember={() => addTeamMember().catch(reportFailure)}
+                onRemoveMember={id => removeTeamMember(id).catch(reportFailure)}
+              />
+            )}
 
-                      {item.role === "assistant" && item.compressionStats && Object.keys(item.compressionStats).length > 0 && (
-                        <ContextDiagnostics
-                          compressionStats={item.compressionStats}
-                          progressiveCompaction={item.progressiveCompaction ?? {}}
-                          modelUsage={item.modelUsage ?? []}
-                          contextDiagnostics={item.contextDiagnostics ?? {}}
-                          collapsed={item.contextCollapsed !== false}
-                          onToggle={() => toggleContextDiagnostics(item.id)}
-                        />
-                      )}
+            {!hasWorkspaceDetail && workspaceTab === "记忆&知识库" && (
+              <MemoryHubWorkspace
+                repoId={selectedRepo?.id}
+                notes={memoryNotes}
+                draft={memoryDraft}
+                knowledgeItems={knowledgeItems}
+                uploading={uploadingKnowledge}
+                onDraftChange={setMemoryDraft}
+                onAddNote={() => addMemoryNote().catch(reportFailure)}
+                onRemoveNote={id => removeMemoryNote(id).catch(reportFailure)}
+                onUploadFile={file => uploadKnowledgeFile(file).catch(reportFailure)}
+                onRemoveKnowledgeItem={setKnowledgeRemoval}
+                onRefreshKnowledge={() => selectedRepo && loadProjectKnowledge(selectedRepo.id)}
+              />
+            )}
 
-                      {item.role === "assistant" && traceItems.length > 0 && (
-                        <div className="mt-3">
-                          <ChatTraceInline
-                            traceItems={traceItems}
-                            collapsed={item.responsePending ? false : Boolean(item.traceCollapsed)}
-                            responsePending={Boolean(item.responsePending)}
-                            onToggle={() => toggleAssistantTrace(item.id)}
-                          />
-                        </div>
-                      )}
+            {!hasWorkspaceDetail && workspaceTab === "技能&MCP" && (
+              <SkillMcpWorkspace
+                runtime={mcpRuntime}
+                skills={skills}
+                selectedSkillName={selectedSkillName}
+                loading={skillRuntimeLoading}
+                error={skillRuntimeError}
+                onSelectSkill={setSelectedSkillName}
+                onRefresh={loadSkillRuntime}
+              />
+            )}
 
-                      {item.role === "assistant" && item.responsePending && (traceItems.length > 0 || item.content.trim()) && (
-                        <div className="mt-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-accent/60 px-3 py-2 text-xs text-accent-foreground">
-                          <span className="gs-pulse-dot h-2 w-2 shrink-0 rounded-full bg-primary text-primary" />
-                          <span>Agent 正在整理最终回答...</span>
-                        </div>
-                      )}
-
-                      {item.role === "assistant" && item.messageId && !item.responsePending && selectedRepo && selectedConversation && (
-                        <FeedbackControls
-                          repoId={selectedRepo.id}
-                          conversationId={selectedConversation.id}
-                          messageId={item.messageId}
-                          initialFeedback={item.feedback}
-                          onSaved={(feedback) =>
-                            setMessages((current) =>
-                              current.map((msg) => (msg.id === item.id ? { ...msg, feedback } : msg))
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                    {item.role === "user" && (
-                      <span className="mt-0.5 hidden h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground sm:flex">
-                        <User className="h-4 w-4" />
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-
-              {selectedRepo && isEmptyConversation && selectedProjectIndexState && !indexSnoozed && selectedProjectIndexState.status !== "ready" && (
-                <MemoryIndexPromptCard
-                  repo={selectedRepo}
-                  state={selectedProjectIndexState}
-                  scanning={indexScanningRepoId === selectedRepo.id || selectedProjectIndexState.status === "building"}
-                  error={indexActionError}
-                  onStartScan={startProjectIndexScan}
-                  onSnooze={snoozeProjectIndexPrompt}
-                />
-              )}
-            </div>
+            {!hasWorkspaceDetail && workspaceTab === "图谱" && (
+              <KnowledgeGraphWorkspace
+                graph={selectedKnowledgeGraph ?? null}
+                loading={graphLoadingRepoId === selectedRepo?.id}
+                error={graphError}
+                query={graphQuery}
+                selectedNodeKey={selectedGraphNodeKey}
+                hiddenNodeTypes={hiddenGraphNodeTypes}
+                hiddenRelations={hiddenGraphRelations}
+                onQueryChange={setGraphQuery}
+                onSelectNode={setSelectedGraphNodeKey}
+                onToggleNodeType={(type) => setHiddenGraphNodeTypes((items) => ({ ...items, [type]: !items[type] }))}
+                onToggleRelation={(relation) => setHiddenGraphRelations((items) => ({ ...items, [relation]: !items[relation] }))}
+                onRefresh={() => selectedRepo && loadKnowledgeGraph(selectedRepo.id)}
+                onRebuild={rebuildSelectedKnowledgeGraph}
+                onFocusNode={(node) => selectedRepo && loadKnowledgeGraph(selectedRepo.id, { type: node.type, id: node.id })}
+                onOpenNode={(node) => openGraphNodeInWorkspace(node, setWorkspaceTab, setSelectedWorkspaceItem, preserveWorkspaceSelectionRef)}
+              />
+            )}
           </div>
-
-
-          <div className="border-t border-border bg-card/85 p-3.5 backdrop-blur-sm">
-            <div className="mx-auto w-full max-w-4xl">
-              {(promptSuggestions.length > 0 || loadingPrompts) && (
-                <div className="mb-2.5 flex items-center gap-2">
-                  <div ref={promptRowRef} className="relative min-w-0 flex-1 overflow-hidden">
-                    <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
-                      {loadingPrompts && promptSuggestions.length === 0 && (
-                        <span className="shrink-0 rounded-full border border-border bg-muted px-3 py-1 text-xs text-muted-foreground">
-                          推荐生成中{promptLoadingDots}
-                        </span>
-                      )}
-                      {promptSuggestions.slice(0, visiblePromptCount).map((prompt) => (
-                        <button
-                          key={prompt}
-                          type="button"
-                          onClick={() => askAgent(prompt)}
-                          disabled={!selectedRepo || loading || loadingPrompts}
-                          className="max-w-full shrink-0 truncate rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
-                          title={prompt}
-                        >
-                          <Sparkles className="mr-1 inline h-3 w-3 text-primary/70" />
-                          {prompt}
-                        </button>
-                      ))}
-                    </div>
-                    <div
-                      ref={promptMeasureRef}
-                      className="pointer-events-none invisible absolute -left-[9999px] top-0 flex items-center gap-2 whitespace-nowrap"
-                      aria-hidden="true"
-                    >
-                      {promptSuggestions.map((prompt) => (
-                        <button
-                          key={prompt}
-                          type="button"
-                          data-prompt-chip-measure
-                          className="shrink-0 rounded-full border border-border px-3 py-1 text-xs"
-                          tabIndex={-1}
-                        >
-                          <Sparkles className="mr-1 inline h-3 w-3" />
-                          {prompt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {promptSuggestions.length > 0 && (
-                    <Button
-                      size="iconSm"
-                      variant="outline"
-                      onClick={refreshPromptSuggestions}
-                      disabled={!selectedRepo || loading || loadingPrompts}
-                      title="刷新推荐提示语"
-                      aria-label="刷新推荐提示语"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${loadingPrompts ? "animate-spin" : ""}`} />
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              <div
-                className={`rounded-2xl p-2 transition-all ${
-                  planMode ? "gs-gradient-border shadow-glow" : "border border-input bg-background/90 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/20"
-                }`}
-              >
-                <textarea
-                  className="max-h-36 min-h-[60px] w-full resize-none bg-transparent px-2 py-1 text-sm leading-6 text-foreground placeholder:text-muted-foreground outline-none"
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder={planMode ? "计划模式：输入复杂研发目标，Agent 将先生成多 Agent 任务图..." : "输入消息，向当前代码仓提问（Enter 发送，Shift+Enter 换行）..."}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      if (!loading) {
-                        planMode ? void createWorkflowPlan() : void askAgent();
-                      }
-                    }
-                  }}
-                />
-                <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="xs"
-                      variant={planMode ? "default" : "outline"}
-                      onClick={() => setPlanMode((value) => !value)}
-                      disabled={loading}
-                      aria-pressed={planMode}
-                    >
-                      <ListTodo className="h-3.5 w-3.5" />
-                      {planMode ? "计划模式已开启" : "计划模式"}
-                    </Button>
-                    <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                      {planMode ? "先产出可审查计划，确认后执行" : "直连工具调用与混合 RAG"}
-                    </span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={loading ? "destructive" : "glow"}
-                    onClick={() => (loading ? stopAgentResponse() : planMode ? void createWorkflowPlan() : void askAgent())}
-                    disabled={!selectedRepo || (!loading && !message.trim())}
-                  >
-                    {loading ? (
-                      <>
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                        停止
-                      </>
-                    ) : (
-                      <>
-                        <Send className="h-3.5 w-3.5" />
-                        {planMode ? "生成计划" : "发送"}
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-
-        {isInspectorOpen && (
-          <>
-            <div
-              className="col-start-2 row-span-2 row-start-1 cursor-col-resize border-x border-border/60 bg-muted/60 transition hover:bg-primary/20"
-              onMouseDown={startResize}
-              title="拖拽调整上下文面板宽度"
-            />
-
-            <aside className="col-start-3 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col bg-muted/25">
-              <div className="border-b border-border bg-card/85 px-4 py-3 backdrop-blur-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-semibold text-foreground">上下文检查器</h2>
-                    <Badge variant="outline">
-                      {filteredIssues.length} I · {filteredPrs.length} PR
-                    </Badge>
-                  </div>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={refreshSelectedRepo}
-                    disabled={!selectedRepo || syncing}
-                    title="刷新 Issue/PR/CI"
-                    aria-label="刷新 Issue/PR/CI"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-                    {syncing ? "刷新中" : "刷新"}
-                  </Button>
-                </div>
-
-                <div className="mt-3">
-                  <TabBar
-                    variant="pills"
-                    value={workspaceTab}
-                    onValueChange={(tab) => {
-                      if (tab === "图谱" && selectedRepo && selectedWorkspaceItem) {
-                        const center = workspaceSelectionToGraphCenter(selectedWorkspaceItem);
-                        if (center) void loadKnowledgeGraph(selectedRepo.id, center);
-                      }
-                      setWorkspaceTab(tab);
-                    }}
-                    items={workspaceTabs.map((tab) => {
-                      const iconByTab: Record<WorkspaceTab, LucideIcon> = {
-                        Issue: ListTodo,
-                        PR: GitPullRequest,
-                        CI: Activity,
-                        团队: Users,
-                        "记忆&知识库": BookOpen,
-                        "技能&MCP": Cable,
-                        图谱: Network
-                      };
-                      const countByTab: Partial<Record<WorkspaceTab, number>> = {
-                        Issue: filteredIssues.length,
-                        PR: filteredPrs.length,
-                        CI: filteredRuns.length,
-                        团队: teamMembers.length
-                      };
-                      return { value: tab, label: tab, icon: iconByTab[tab], count: countByTab[tab] };
-                    })}
-                  />
-                </div>
-              </div>
-
-              <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
-                {!hasWorkspaceDetail && (workspaceTab === "Issue" || workspaceTab === "PR" || workspaceTab === "CI") && (
-                  <WorkspaceControls
-                    query={workspaceQuery}
-                    status={workspaceStatus}
-                    owner={workspaceOwner}
-                    time={workspaceTime}
-                    owners={ownerOptions}
-                    activeTab={workspaceTab}
-                    onQueryChange={(value) => {
-                      setWorkspaceQuery(value);
-                      setSelectedWorkspaceItem(null);
-                    }}
-                    onStatusChange={(value) => {
-                      setWorkspaceStatus(value);
-                      setSelectedWorkspaceItem(null);
-                    }}
-                    onOwnerChange={(value) => {
-                      setWorkspaceOwner(value);
-                      setSelectedWorkspaceItem(null);
-                    }}
-                    onTimeChange={(value) => {
-                      setWorkspaceTime(value);
-                      setSelectedWorkspaceItem(null);
-                    }}
-                  />
-                )}
-
-                {hasWorkspaceDetail && (
-                  <WorkspaceDetail
-                    issue={selectedIssue}
-                    pr={selectedPr}
-                    run={selectedRun}
-                    analyzingIssue={Boolean(selectedIssue && analyzingIssueId === selectedIssue.id)}
-                    analyzingPr={Boolean(selectedPr && analyzingPrId === selectedPr.id)}
-                    analyzingRun={Boolean(selectedRun && analyzingRunId === selectedRun.id)}
-                    onAnalyzeIssue={selectedIssue ? () => analyzeIssue(selectedIssue) : undefined}
-                    onAnalyzePr={selectedPr ? () => analyzePr(selectedPr) : undefined}
-                    onAnalyzeRun={selectedRun ? () => analyzeCi(selectedRun) : undefined}
-                    onClose={() => setSelectedWorkspaceItem(null)}
-                  />
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "Issue" && (
-                  <div className="mt-4 space-y-3">
-                    {issueCategoryMeta.map((category) => {
-                      const items = filteredIssues.filter((item) => classifyIssue(item) === category.key);
-                      const groupKey = `issue-${category.key}`;
-                      return (
-                        <CategoryGroup
-                          key={category.key}
-                          label={category.label}
-                          color={category.color}
-                          count={items.length}
-                          isCollapsed={collapsedGroups[groupKey] ?? false}
-                          onToggle={() => toggleCategory(groupKey)}
-                          items={items.map((item) => ({
-                            id: item.id,
-                            title: `#${item.number} ${item.title}`,
-                            meta: item.state,
-                            detail: item.body,
-                            badges: item.labels,
-                            selected: selectedWorkspaceItem?.type === "issue" && selectedWorkspaceItem.id === item.id,
-                            onClick: () => setSelectedWorkspaceItem({ type: "issue", id: item.id })
-                          }))}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "PR" && (
-                  <div className="mt-4 space-y-3">
-                    {prCategoryMeta.map((category) => {
-                      const items = filteredPrs.filter((item) => classifyPr(item) === category.key);
-                      const groupKey = `pr-${category.key}`;
-                      return (
-                        <CategoryGroup
-                          key={category.key}
-                          label={category.label}
-                          color={category.color}
-                          count={items.length}
-                          isCollapsed={collapsedGroups[groupKey] ?? false}
-                          onToggle={() => toggleCategory(groupKey)}
-                          items={items.map((item) => ({
-                            id: item.id,
-                            title: `#${item.number} ${item.title}`,
-                            meta: item.merged_at ? "merged" : item.state,
-                            detail: item.body,
-                            badges: [item.author, item.head_branch].filter(Boolean) as string[],
-                            selected: selectedWorkspaceItem?.type === "pr" && selectedWorkspaceItem.id === item.id,
-                            onClick: () => setSelectedWorkspaceItem({ type: "pr", id: item.id })
-                          }))}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "CI" && (
-                  <div className="mt-4 space-y-2">
-                    {filteredRuns.length === 0 && <EmptyWorkspaceState label="暂无 Workflow Run" />}
-                    {filteredRuns.map((item) => (
-                      <WorkspaceItemButton
-                        key={item.id}
-                        item={{
-                          id: item.id,
-                          title: item.name,
-                          meta: item.conclusion || item.status,
-                          detail: item.logs_text,
-                          selected: selectedWorkspaceItem?.type === "ci" && selectedWorkspaceItem.id === item.id,
-                          onClick: () => setSelectedWorkspaceItem({ type: "ci", id: item.id })
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "团队" && (
-                  <TeamWorkspace
-                    members={teamMembers}
-                    draft={memberDraft}
-                    onDraftChange={setMemberDraft}
-                    onAddMember={addTeamMember}
-                    onRemoveMember={removeTeamMember}
-                  />
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "记忆&知识库" && (
-                  <MemoryHubWorkspace
-                    repoId={selectedRepo?.id}
-                    notes={memoryNotes}
-                    draft={memoryDraft}
-                    knowledgeItems={knowledgeItems}
-                    uploading={uploadingKnowledge}
-                    onDraftChange={setMemoryDraft}
-                    onAddNote={addMemoryNote}
-                    onRemoveNote={removeMemoryNote}
-                    onUploadFile={uploadKnowledgeFile}
-                    onRemoveKnowledgeItem={removeKnowledgeItem}
-                    onRefreshKnowledge={() => selectedRepo && loadProjectKnowledge(selectedRepo.id)}
-                  />
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "技能&MCP" && (
-                  <SkillMcpWorkspace
-                    runtime={mcpRuntime}
-                    skills={skills}
-                    selectedSkillName={selectedSkillName}
-                    loading={skillRuntimeLoading}
-                    error={skillRuntimeError}
-                    onSelectSkill={setSelectedSkillName}
-                    onRefresh={loadSkillRuntime}
-                  />
-                )}
-
-                {!hasWorkspaceDetail && workspaceTab === "图谱" && (
-                  <KnowledgeGraphWorkspace
-                    graph={selectedKnowledgeGraph ?? null}
-                    loading={graphLoadingRepoId === selectedRepo?.id}
-                    error={graphError}
-                    query={graphQuery}
-                    selectedNodeKey={selectedGraphNodeKey}
-                    hiddenNodeTypes={hiddenGraphNodeTypes}
-                    hiddenRelations={hiddenGraphRelations}
-                    onQueryChange={setGraphQuery}
-                    onSelectNode={setSelectedGraphNodeKey}
-                    onToggleNodeType={(type) => setHiddenGraphNodeTypes((items) => ({ ...items, [type]: !items[type] }))}
-                    onToggleRelation={(relation) => setHiddenGraphRelations((items) => ({ ...items, [relation]: !items[relation] }))}
-                    onRefresh={() => selectedRepo && loadKnowledgeGraph(selectedRepo.id)}
-                    onRebuild={rebuildSelectedKnowledgeGraph}
-                    onFocusNode={(node) => selectedRepo && loadKnowledgeGraph(selectedRepo.id, { type: node.type, id: node.id })}
-                    onOpenNode={(node) => openGraphNodeInWorkspace(node, setWorkspaceTab, setSelectedWorkspaceItem, preserveWorkspaceSelectionRef)}
-                  />
-                )}
-              </div>
-            </aside>
-          </>
         )}
-      </section>
+      </WorkbenchPanel>
 
       {isAddProjectOpen && (
         <AddProjectOverlay
@@ -2386,43 +1960,5 @@ export default function DashboardPage() {
         />
       )}
     </div>
-  );
-}
-
-function PulseChip({
-  icon: Icon,
-  label,
-  value,
-  tone = "default",
-  onClick
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  tone?: "default" | "success" | "danger";
-  onClick: () => void;
-}) {
-  const iconWrapTone =
-    tone === "danger"
-      ? "bg-rose-500/10 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400"
-      : tone === "success"
-        ? "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400"
-        : "bg-primary/10 text-primary";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="gs-hover-sweep group flex min-w-0 flex-col justify-between gap-1.5 rounded-xl border border-border bg-background/80 px-3 py-2 text-left transition hover:border-primary/40 hover:bg-card"
-    >
-      <div className="whitespace-nowrap text-xs font-medium leading-4 text-muted-foreground transition-colors group-hover:text-foreground/85">
-        {label}
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-lg font-bold leading-none tabular-nums tracking-tight text-foreground">{value}</span>
-        <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${iconWrapTone}`}>
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-      </div>
-    </button>
   );
 }

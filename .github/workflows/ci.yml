@@ -41,9 +41,11 @@ jobs:
       EMBEDDING_PROVIDER: deterministic
       AUTO_SYNC_ENABLED: "false"
       RAGAS_DO_NOT_TRACK: "true"
-      GITSTEWARD_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
-      GITSTEWARD_TEST_POSTGRES_URL: postgresql+psycopg://gitsteward:ci-test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/gitsteward_test
     steps:
+      - name: Resolve dynamically assigned service ports
+        run: |
+          echo "GITSTEWARD_TEST_REDIS_URL=redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0" >> "$GITHUB_ENV"
+          echo "GITSTEWARD_TEST_POSTGRES_URL=postgresql+psycopg://gitsteward:ci-test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/gitsteward_test" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -82,4 +84,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: node scripts/test-chat-navigation.cjs
+      - run: npm test
+      - run: npm run build:sandbox

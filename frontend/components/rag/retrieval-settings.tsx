@@ -1,7 +1,5 @@
 "use client";
 
-
-
 import { Check, FileSearch, Layers3, Search } from "lucide-react";
 
 import type { KnowledgeConfig, ModelCatalog, RetrievalMethod } from "@/lib/rag";
@@ -26,11 +24,11 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
   const update = <K extends keyof KnowledgeConfig,>(key: K, next: KnowledgeConfig[K]) => onChange({ ...value, [key]: next });
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-6">
       {showChunking ? (
         <section>
           <h3 className="text-sm font-semibold text-foreground">分段设置</h3>
-          <p className="mt-1 text-xs text-muted-foreground">按自然段落切分，过长段落会继续按长度拆开。</p>
+          <p className="mt-1 text-xs text-muted-foreground">分段长度以字符计，调整后仅影响新上传的资料。</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium text-muted-foreground">
               最大分段长度
@@ -40,7 +38,7 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
                 max={4000}
                 value={value.chunk_size}
                 onChange={(event) => update("chunk_size", Number(event.target.value))}
-                className="mt-1.5 h-10"
+                className="mt-1.5 h-9 min-w-0"
               />
             </label>
             <label className="text-xs font-medium text-muted-foreground">
@@ -51,7 +49,7 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
                 max={1000}
                 value={value.chunk_overlap}
                 onChange={(event) => update("chunk_overlap", Number(event.target.value))}
-                className="mt-1.5 h-10"
+                className="mt-1.5 h-9 min-w-0"
               />
             </label>
           </div>
@@ -60,9 +58,9 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
 
       <section>
         <h3 className="text-sm font-semibold text-foreground">索引方式</h3>
-        <p className="mt-1 text-xs text-muted-foreground">DeepSeek 官方 API 暂无 Embedding，默认使用 Qwen。</p>
+        <p className="mt-1 text-xs text-muted-foreground">切换向量模型并保存后，将重新计算已有分段的向量。</p>
         <label className="mt-3 block text-xs font-medium text-muted-foreground">
-          Embedding 模型
+          向量模型
           <Select
             value={`${value.embedding_provider}::${value.embedding_model}`}
             onChange={(event) => {
@@ -75,7 +73,7 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
                 embedding_dimensions: selected?.dimensions ?? value.embedding_dimensions
               });
             }}
-            className="mt-1.5 h-10"
+            className="mt-1.5 h-9 min-w-0"
           >
             {(catalog?.embedding_models ?? []).map((model) => (
               <option key={`${model.provider}-${model.model}`} value={`${model.provider}::${model.model}`}>
@@ -100,24 +98,19 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
               <button
                 key={method.value}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => update("retrieval_method", method.value)}
                 className={cn(
-                  "gs-hover-sweep relative min-h-28 rounded-xl border p-3.5 text-left transition-all",
+                  "relative min-w-0 rounded-lg border p-3 text-left transition-colors",
                   selected
-                    ? "border-primary bg-accent/70 shadow-sm ring-1 ring-primary/20"
-                    : "border-border bg-card hover:border-primary/40 hover:bg-muted/40"
+                    ? "border-primary bg-accent"
+                    : "border-border bg-card hover:border-input hover:bg-muted"
                 )}
               >
                 {selected ? <Check className="absolute right-3 top-3 h-4 w-4 text-primary" /> : null}
-                <div
-                  className={cn(
-                    "inline-flex h-8 w-8 items-center justify-center rounded-lg",
-                    selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                </div>
-                <span className="mt-3 block text-sm font-semibold text-foreground">{method.label}</span>
+                <span className="flex items-center gap-2 pr-5 text-sm font-semibold text-foreground">
+                  <Icon className="h-4 w-4 shrink-0" />{method.label}
+                </span>
                 <span className="mt-1 block text-xs leading-5 text-muted-foreground">{method.note}</span>
               </button>
             );
@@ -128,7 +121,7 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
       <section className="border-t border-border pt-5">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Rerank 模型</h3>
+            <h3 className="text-sm font-semibold text-foreground">重排模型</h3>
             <p className="mt-1 text-xs text-muted-foreground">对召回候选重新排序，API 不可用时自动使用本地重排。</p>
           </div>
           <ToggleSwitch
@@ -139,12 +132,13 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
         </div>
         {value.rerank_enabled ? (
           <Select
+            aria-label="重排模型"
             value={`${value.rerank_provider}::${value.rerank_model}`}
             onChange={(event) => {
               const [provider, model] = event.target.value.split("::");
               onChange({ ...value, rerank_provider: provider, rerank_model: model });
             }}
-            className="mt-3 h-10"
+            className="mt-3 h-9 min-w-0"
           >
             {(catalog?.rerank_models ?? []).map((model) => (
               <option key={`${model.provider}-${model.model}`} value={`${model.provider}::${model.model}`}>
@@ -160,15 +154,16 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
       </section>
 
       <section className="grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
-        <label className="text-xs font-medium text-muted-foreground">
-          Top K
+        <div className="min-w-0 text-xs font-medium text-muted-foreground">
+          Top K · 最大召回条数
           <div className="mt-2 flex items-center gap-3">
             <input
               type="range"
               min={1}
-              max={10}
+              max={20}
               value={value.top_k}
               onChange={(event) => update("top_k", Number(event.target.value))}
+              aria-label="调整 Top K"
               className="min-w-0 flex-1 accent-primary"
             />
             <Input
@@ -177,13 +172,14 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
               max={20}
               value={value.top_k}
               onChange={(event) => update("top_k", Number(event.target.value))}
-              className="h-9 w-16 text-center"
+              aria-label="Top K 数值"
+              className="h-9 w-20 text-center"
             />
           </div>
-        </label>
+        </div>
         <div>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Score 阈值</span>
+            <span className="text-xs font-medium text-muted-foreground">检索分数阈值</span>
             <ToggleSwitch
               checked={value.score_threshold_enabled}
               onCheckedChange={(checked) => update("score_threshold_enabled", checked)}
@@ -196,6 +192,7 @@ export function RetrievalSettings({ value, catalog, onChange, showChunking = tru
               min={0}
               max={1}
               step={0.01}
+              aria-label="调整检索分数阈值"
               disabled={!value.score_threshold_enabled}
               value={value.score_threshold}
               onChange={(event) => update("score_threshold", Number(event.target.value))}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; img-src data: blob:">
+  <title>GitSteward AI · 研发协作工作台 · 本地演示</title>
+  <script>
+    try {
+      const theme = localStorage.getItem("gitsteward-theme") || localStorage.getItem("gitsteward.sandbox.theme");
+      const root = document.documentElement;
+      root.dataset.finish = localStorage.getItem("gitsteward-finish") || "glass";
+      root.dataset.motion = localStorage.getItem("gitsteward-motion") || "auto";
+      root.classList.toggle("dark", theme === "dark" || (!theme && matchMedia("(prefers-color-scheme: dark)").matches));
+    } catch {}
+    // The portfolio also runs on plain HTTP. These IDs identify local demo messages only.
+    if (!crypto.randomUUID) {
+      let id = 0;
+      crypto.randomUUID = () => "demo-" + Date.now().toString(36) + "-" + (++id);
+    }
+  </script>
+  <link rel="stylesheet" href="./app.css?v=__VERSION__">
+  <style>
+    /* Allow the question, answer and source links to fit a short monitor. */
+    @media (max-width: 639px) and (max-height: 700px) {
+      [aria-label="会话记录"] > div { gap: 14px; padding: 14px 16px; }
+      [aria-label="会话记录"] h2 { padding-bottom: 12px; font-size: 16px; }
+      [aria-label="会话记录"] .markdown-body { font-size: 14px; line-height: 1.65; gap: 8px; }
+    }
+  </style>
+  <script defer src="./app.js?v=__VERSION__"></script>
+</head>
+<body class="bg-background font-sans text-foreground antialiased">
+  <div id="root"><p role="status" class="p-4">正在加载 GitSteward 工作台…</p></div>
+  <noscript>请启用 JavaScript 体验交互沙盒。</noscript>
+</body>
+</html>

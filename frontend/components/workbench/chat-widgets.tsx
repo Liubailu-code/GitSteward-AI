@@ -33,7 +33,7 @@ import {
 
 export function MarkdownMessage({ content }: { content: string }) {
   return (
-    <div className="markdown-body">
+    <div className="markdown-body min-w-0 max-w-full grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere]">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -67,8 +67,8 @@ export function WorkflowPlanCard({
     status === "done" ? "success" : status === "error" ? "destructive" : status === "executing" ? "info" : "accent";
 
   return (
-    <div className="gs-gradient-border rounded-xl p-3.5 text-xs leading-5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-lg border border-border bg-muted/40 p-4 text-[13px] leading-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
             <ListTodo className="h-4 w-4 text-primary" />
@@ -79,7 +79,7 @@ export function WorkflowPlanCard({
         </div>
         <Button
           size="xs"
-          variant={status === "done" ? "secondary" : "glow"}
+          variant={status === "done" ? "secondary" : "default"}
           onClick={onExecute}
           disabled={disabled || status === "executing" || status === "done"}
         >
@@ -97,10 +97,10 @@ export function WorkflowPlanCard({
               <Badge variant="outline">{task.task_type}</Badge>
             </div>
             <div className="mt-1 text-muted-foreground">{task.objective}</div>
-            <div className="mt-1.5 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+            <div className="mt-1.5 flex flex-wrap gap-2 text-xs text-muted-foreground">
               {task.dependencies?.length ? <span>依赖：{task.dependencies.join(", ")}</span> : <span>无前置依赖</span>}
               <span>· 范围：{task.claim.target_type}</span>
-              {task.critical && <span className="font-medium text-rose-600 dark:text-rose-400">· 关键任务</span>}
+              {task.critical && <span className="font-medium text-danger">· 关键任务</span>}
             </div>
           </div>
         ))}
@@ -165,13 +165,14 @@ export function ContextDiagnostics({
         : "success";
 
   return (
-    <div className="mt-3 border-t border-border/70 pt-3">
+    <div className="mt-1">
       <button
         type="button"
         onClick={onToggle}
+        aria-expanded={!collapsed}
         className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition hover:bg-muted/70"
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
           <Gauge className="h-3.5 w-3.5 shrink-0 text-primary" />
           <span className="font-semibold text-foreground">上下文诊断</span>
           <Badge variant={badgeVariant}>{contextStageLabel(stage)}</Badge>
@@ -181,9 +182,9 @@ export function ContextDiagnostics({
       </button>
 
       {!collapsed && (
-        <div className="animate__animated animate__fadeIn animate__faster mt-2 space-y-3 rounded-xl border border-border/80 bg-muted/40 p-3">
+        <div className="mt-2 space-y-3 rounded-xl border border-border/80 bg-muted/40 p-3">
           <div>
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>上下文窗口占用</span>
               <span className="font-mono">
                 {tokenUsage.toLocaleString()} / {windowTokens.toLocaleString()} tokens
@@ -194,7 +195,7 @@ export function ContextDiagnostics({
               tone={stage === "normal" ? "success" : stage === "warning" ? "warning" : "danger"}
               className="mt-2"
             />
-            <div className="mt-1 flex justify-between text-[10px] text-muted-foreground/80">
+            <div className="mt-1 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
               <span>normal</span>
               <span>warning</span>
               <span>auto compact</span>
@@ -202,17 +203,17 @@ export function ContextDiagnostics({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2 text-xs">
             <div className="rounded-lg border border-border/70 bg-card px-3 py-2">
-              <div className="text-[11px] text-muted-foreground">原始片段</div>
+              <div className="text-xs text-muted-foreground">原始片段</div>
               <div className="mt-0.5 font-mono font-semibold text-foreground">{rawTokens.toLocaleString()}</div>
             </div>
             <div className="rounded-lg border border-border/70 bg-card px-3 py-2">
-              <div className="text-[11px] text-muted-foreground">组装后上下文</div>
+              <div className="text-xs text-muted-foreground">组装后上下文</div>
               <div className="mt-0.5 font-mono font-semibold text-foreground">{assembledTokens.toLocaleString()}</div>
             </div>
             <div className="rounded-lg border border-border/70 bg-card px-3 py-2">
-              <div className="text-[11px] text-muted-foreground">剩余空间</div>
+              <div className="text-xs text-muted-foreground">剩余空间</div>
               <div className="mt-0.5 font-mono font-semibold text-foreground">{remainingTokens.toLocaleString()}</div>
             </div>
           </div>
@@ -237,13 +238,13 @@ export function ContextDiagnostics({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-            <span className={exactHistory ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className={exactHistory ? "text-success" : "text-warning"}>
               近期历史：{exactHistory ? "完整原文" : "已裁剪或省略"}
             </span>
             {hasBoundary && <span>· 更早原文可通过 transcript 工具跨 Boundary 精确回查</span>}
             {contextDiagnostics.reactive_overflow_retry === true && (
-              <span className="text-amber-600 dark:text-amber-400">· 本轮执行过一次溢出恢复</span>
+              <span className="text-warning">· 本轮执行过一次溢出恢复</span>
             )}
           </div>
 
@@ -257,10 +258,10 @@ export function ContextDiagnostics({
             </div>
           )}
 
-          <div className="border-l-2 border-amber-400/70 pl-3 text-xs leading-5">
+          <div className="border-l-2 border-warning/70 pl-3 text-xs leading-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-foreground">正式压缩</span>
-              <span className={attempted ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
+              <span className={attempted ? "text-warning" : "text-muted-foreground"}>
                 {attempted ? (compacted ? "已完成" : "已尝试") : "未执行"}
               </span>
             </div>
@@ -273,7 +274,7 @@ export function ContextDiagnostics({
               </div>
             )}
             {(contextString(progressiveCompaction.boundary_id) || contextString(boundary.id)) && (
-              <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground/80">
+              <div className="mt-1 truncate font-mono text-xs text-muted-foreground">
                 boundary: {contextString(progressiveCompaction.boundary_id) || contextString(boundary.id)}
               </div>
             )}
@@ -309,16 +310,17 @@ export function ChatTraceInline({
         : "已完成";
 
   return (
-    <div className="space-y-2 border-l-2 border-primary/25 pl-3">
+    <div className="space-y-3">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/50 px-3 py-2 text-left text-xs text-muted-foreground transition hover:border-primary/30 hover:bg-accent/50"
+        aria-expanded={!collapsed}
+        className="flex w-full flex-wrap items-center justify-between gap-1 border-y border-border py-2 text-left text-xs text-muted-foreground transition-colors hover:bg-accent"
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
           <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition ${collapsed ? "-rotate-90" : ""}`} />
           <span className="truncate font-semibold text-foreground">工具调用过程</span>
-          <span className="shrink-0 text-muted-foreground">
+          <span className="min-w-0 text-muted-foreground">
             {toolCount} 个工具 · {ragPrefetch ? `RAG 预检索 ${ragPrefetch.evidenceCount ?? 0} 条 · ` : ""}
             {traceItems.length} 条事件
           </span>
@@ -331,20 +333,20 @@ export function ChatTraceInline({
         traceItems.map((item) => (
           <div
             key={item.id}
-            className={`animate__animated animate__fadeIn animate__faster rounded-xl border px-3 py-2.5 text-xs leading-5 ${
+            className={`border-l-2 px-3 py-1.5 text-xs leading-5 ${
               item.status === "error"
-                ? "border-rose-200 bg-rose-50/70 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200"
+                ? "border-danger bg-danger-soft text-danger"
                 : item.status === "running" || item.kind === "rag_prefetch"
                   ? "border-primary/25 bg-accent/50 text-foreground"
-                  : "border-border/70 bg-muted/40 text-muted-foreground"
+                  : "border-border text-muted-foreground"
             }`}
           >
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="font-semibold text-foreground">{item.title}</span>
-              {item.status === "running" && <span className="gs-pulse-dot h-2 w-2 shrink-0 rounded-full bg-primary text-primary" />}
+              {item.status === "running" && <span className="h-2 w-2 shrink-0 rounded-full bg-primary text-primary" />}
             </div>
             {item.skillTitle && (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 border-y border-primary/15 py-1.5 text-[11px] text-primary">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 border-y border-primary/15 py-1.5 text-xs text-primary">
                 <BookOpen className="h-3.5 w-3.5" />
                 <span className="font-semibold">Skill：{item.skillTitle}</span>
                 {item.skillVersion && <span>v{item.skillVersion}</span>}
@@ -355,7 +357,7 @@ export function ChatTraceInline({
             {item.kind === "thinking" ? (
               <MarkdownMessage content={item.content} />
             ) : (
-              <div className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{item.content}</div>
+              <div className="max-h-36 overflow-auto whitespace-pre-wrap font-mono text-xs">{item.content}</div>
             )}
             {item.skillSteps && item.skillSteps.length > 0 && (
               <div className="mt-2 border-t border-border/70 pt-2">
@@ -364,7 +366,7 @@ export function ChatTraceInline({
                   {item.skillSteps.map((step, index) => (
                     <span
                       key={step}
-                      className="rounded-md border border-border/70 bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                      className="rounded-md border border-border/70 bg-card px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
                     >
                       {index + 1}. {step}
                     </span>
@@ -412,12 +414,12 @@ export function MemoryIndexPromptCard({
   const actionLabel = scanning ? "扫描中..." : isFailed ? "重试扫描" : isStale ? "更新索引" : "开始扫描";
 
   return (
-    <div className="animate__animated animate__fadeInUp animate__faster flex justify-start">
-      <div className="gs-gradient-border w-full rounded-2xl px-5 py-4 text-sm shadow-card">
+    <div className="flex justify-start">
+      <div className="w-full rounded-lg bg-muted/60 p-4 text-sm">
         <div className="flex items-start gap-3.5">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary shadow-sm">
+          <div className="mt-0.5 hidden shrink-0 text-muted-foreground sm:flex">
             {isFailed ? (
-              <AlertTriangle className="h-5 w-5 text-rose-500" />
+              <AlertTriangle className="h-5 w-5 text-danger" />
             ) : scanning ? (
               <RefreshCw className="h-5 w-5 animate-spin" />
             ) : (
@@ -444,7 +446,7 @@ export function MemoryIndexPromptCard({
               </div>
             )}
             {error && !isFailed && (
-              <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger">
                 {error}
               </div>
             )}
@@ -452,11 +454,11 @@ export function MemoryIndexPromptCard({
               <Button variant="outline" size="xs" onClick={onSnooze} disabled={scanning}>
                 稍后再说
               </Button>
-              <Button variant="glow" size="xs" onClick={onStartScan} disabled={scanning}>
+              <Button variant="default" size="xs" onClick={onStartScan} disabled={scanning}>
                 <RefreshCw className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
                 {actionLabel}
               </Button>
-              <span className="text-xs text-muted-foreground">稍后提醒冷却 7 天，也可在项目知识页手动管理。</span>
+              <span className="text-xs text-muted-foreground">选择稍后，7 天内不再提醒。</span>
             </div>
           </div>
         </div>

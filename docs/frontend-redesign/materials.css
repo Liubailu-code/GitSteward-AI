@@ -1,0 +1,222 @@
+/* Additive finish samples. Reading surfaces keep the original opaque colors. */
+:root{
+  --enter:cubic-bezier(0,0,.38,.9);
+  --change:cubic-bezier(.2,0,.38,.9);
+  --lift:0 1px 2px #26346109,0 9px 32px #2932600b;
+  --hair:#ffffffd9;--shadow-edge:#302d641a;
+  --sky:#32bde5;--iris:#7867fa;--petal:#d588f6;
+  --haze:#e6e8f9;--tint:#f0f2fc;--filter:blur(22px) saturate(130%);
+}
+:root[data-hue="teal"]{
+  --sky:#43b1ed;--iris:#20b8ac;--petal:#9be6a4;--haze:#ddf0ee;--tint:#eaf7f5;
+}
+:root[data-theme="dark"]{
+  --haze:#121321;--tint:#202334;--hair:#ffffff30;--shadow-edge:#09081aaa;
+  --lift:0 2px 6px #03041835,0 14px 30px #0507243d;
+}
+:root[data-theme="dark"][data-hue="teal"]{--tint:#162c33;--haze:#0d1d24}
+:root[data-theme="dark"] #rail,:root[data-theme="dark"] #top{--muted:#c1c8df}
+.art{flex:1;position:relative;min-height:0;margin:0 -12px -24px;overflow:hidden;pointer-events:none}
+.art svg{display:none;width:100%;height:100%;max-height:225px;position:absolute;bottom:0;left:0;mask-image:linear-gradient(transparent,#000 30%,#000 68%,transparent)}
+#ambient{display:none;position:fixed;inset:0;pointer-events:none}
+#app{position:relative}
+.tools{gap:4px}
+.tools .sample{margin-right:12px}
+#play{color:var(--link);font-weight:600;margin-left:4px}
+#play svg{height:15px;width:15px;fill:currentColor}
+#play[aria-pressed="true"]{background:var(--soft)}
+#play[aria-pressed="true"] svg{width:14px;height:14px}
+#play:disabled{display:none}
+#settings{color:var(--ink)}
+.styles{
+  position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;
+  border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent);
+  box-shadow:inset 0 0 0 1px var(--shadow-edge);width:155px
+}
+.styles::before{
+  content:"";position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc((100% - 6px)/3);
+  background:var(--bg);box-shadow:0 1px 4px #141b4026,0 0 0 1px #28354608;border-radius:7px;
+  transition:transform 190ms cubic-bezier(.2,.8,.3,1)
+}
+[data-theme="dark"] .styles::before{background:#41465b}
+:root[data-finish="mist"] .styles::before{transform:translateX(100%)}
+:root[data-finish="glass"] .styles::before{transform:translateX(200%)}
+.styles button{font-size:13px;border:0;min-height:28px;padding:2px 0;color:var(--muted);white-space:nowrap}
+.styles button:hover{color:var(--ink);background:none}
+.styles button[aria-pressed="true"]{color:var(--ink);font-weight:650}
+#finishes{width:405px}
+#finishes .styles{width:100%;margin-top:18px}
+#finishes .styles button{height:34px;font-size:14px}
+#finishes label{border-top:1px solid var(--line);padding:15px 0;cursor:pointer}
+#finishes input{width:20px;height:20px;accent-color:var(--action);flex:none}
+#finishHint{min-height:52px;margin:12px 0 0}
+#finishes .actions{margin-top:6px}
+#toast{bottom:clamp(20px,8vh,66px)}
+/* A quiet, tinted workspace or a more luminous, floating shell. */
+:root:not([data-finish="plain"]){--inset:16px;--gap:12px;--radius:19px;--rail:216px;--pane:300px}
+:root:not([data-finish="plain"]) #ambient{
+  display:block;background:
+    radial-gradient(65% 63% at 94% 7%,color-mix(in srgb,var(--sky) 19%,transparent),transparent 80%),
+    radial-gradient(52% 68% at 2% 59%,color-mix(in srgb,var(--iris) 21%,transparent),transparent 75%),var(--haze)
+}
+:root:not([data-finish="plain"]) #app{padding:var(--inset);column-gap:var(--gap)}
+:root:not([data-finish="plain"]) #app.slim{column-gap:0}
+:root:not([data-finish="plain"]) #app #rail,
+:root:not([data-finish="plain"]) #top{
+  --muted:#46516b;background:var(--tint);border:1px solid var(--hair);
+  box-shadow:var(--lift),0 0 0 1px var(--shadow-edge)
+}
+:root[data-theme="dark"]:not([data-finish="plain"]) #app #rail,
+:root[data-theme="dark"]:not([data-finish="plain"]) #top{--muted:#ced4e7}
+:root:not([data-finish="plain"]) #app #rail{border-radius:var(--radius)}
+:root:not([data-finish="plain"]) #top{
+  padding:0 16px;border-radius:var(--radius) var(--radius) 0 0;border-bottom:0;
+  box-shadow:inset 0 -1px var(--shadow-edge),0 0 0 1px var(--shadow-edge)
+}
+:root:not([data-finish="plain"]) :is(#work,#approvals){
+  background:var(--bg);border-radius:0 0 var(--radius) var(--radius);
+  box-shadow:0 1px 0 0 var(--shadow-edge),var(--lift)
+}
+:root:not([data-finish="plain"]) #work{overflow:hidden}
+:root:not([data-finish="plain"]) #proof{background:color-mix(in srgb,var(--tint) 37%,var(--bg))}
+:root:not([data-finish="plain"]) .brand{min-height:63px}
+:root:not([data-finish="plain"]) #rail :is(.small,#role){color:var(--muted)}
+:root:not([data-finish="plain"]) .nav[aria-current="page"]{background:var(--bg);box-shadow:0 1px 2px var(--shadow-edge),0 2px 8px #30317a08}
+:root:not([data-finish="plain"]) .nav[aria-current="page"] svg{background:none}
+:root:not([data-finish="plain"]) #search{background:color-mix(in srgb,var(--bg) 64%,transparent);border-color:var(--shadow-edge)}
+:root:not([data-finish="plain"]) .current{background:color-mix(in srgb,var(--action) 13%,var(--bg) 87%);color:var(--link)}
+:root:not([data-finish="plain"]) .person{border-color:var(--shadow-edge);position:relative}
+:root:not([data-finish="plain"]) .avatar{box-shadow:0 0 0 1px var(--hair)}
+:root:not([data-finish="plain"]) .logo,:root:not([data-finish="plain"]) button.primary{
+  background:linear-gradient(155deg,color-mix(in srgb,var(--action),white 12%),var(--action) 65%);
+  box-shadow:inset 0 1px 1px #ffffff52,inset 0 -1px 2px #09093829,0 2px 5px var(--shadow-edge)
+}
+:root:not([data-finish="plain"]) .inputbox{
+  border-color:color-mix(in srgb,var(--edge) 85%,var(--link));
+  box-shadow:0 3px 14px #2929620b,0 0 0 4px color-mix(in srgb,var(--action) 5%,transparent)
+}
+:root:not([data-finish="plain"]) .inputbox:focus-within{
+  border-color:var(--focus);outline:1px solid var(--focus);outline-offset:0;
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--action) 14%,transparent)
+}
+:root:not([data-finish="plain"]) .diff{box-shadow:0 2px 5px #16234604;border-radius:11px}
+:root:not([data-finish="plain"]) .diff .between{background:color-mix(in srgb,var(--tint) 52%,var(--bg))}
+:root:not([data-finish="plain"]) dialog:not(#drawer){border-radius:18px;box-shadow:0 15px 64px #0d122933,0 3px 8px #0d122916}
+:root:not([data-finish="plain"]) dialog::backdrop{background:#0b10265c}
+:root:not([data-finish="plain"]) #thread .wrap{padding-top:clamp(18px,3.2vh,36px)}
+:root:not([data-finish="plain"]) .answer p{margin:10px 0 14px}
+:root:not([data-finish="plain"]) .question{padding-bottom:20px}
+:root:not([data-finish="plain"]) .agent{margin:21px 0 13px}
+/* Glass lives on the navigation rail or toolbar. No blurred backing on text or evidence. */
+:root[data-finish="glass"] #ambient{
+  background:
+    radial-gradient(ellipse 45% 65% at 3% 1%,color-mix(in srgb,var(--sky) 48%,transparent),transparent 79%),
+    radial-gradient(ellipse 47% 62% at 25% -12%,color-mix(in srgb,var(--iris) 64%,transparent),transparent 85%),
+    radial-gradient(ellipse 56% 38% at 74% -5%,color-mix(in srgb,var(--petal) 52%,transparent),transparent 79%),
+    radial-gradient(ellipse 52% 90% at 117% 74%,color-mix(in srgb,var(--sky) 65%,transparent),transparent 81%),
+    radial-gradient(ellipse 46% 48% at -10% 72%,color-mix(in srgb,var(--petal) 74%,transparent),transparent 82%),
+    radial-gradient(ellipse 58% 44% at 26% 104%,color-mix(in srgb,var(--iris) 73%,transparent),transparent 80%),var(--haze)
+}
+:root[data-theme="dark"][data-finish="glass"] #ambient::before{
+  content:"";position:absolute;inset:0;background:linear-gradient(115deg,#090c2859,#0b112a94 61%,#000c143d)
+}
+:root[data-finish="glass"] .art svg{display:block;opacity:.82}
+:root[data-theme="dark"][data-finish="glass"] .art svg{opacity:.7}
+:root[data-finish="glass"] #app #rail .art{isolation:isolate}
+:root[data-finish="glass"] #app #rail .art:before{content:"";position:absolute;inset:0;background:radial-gradient(60% 48% at 28% 65%,color-mix(in srgb,var(--sky) 19%,transparent),transparent)}
+:root[data-finish="glass"] #app #rail .art:after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 14%,#fff5 45%,transparent 76%);opacity:0;transform:translateX(-100%)}
+:root[data-finish="glass"] .logo{border-radius:30%}
+:root[data-finish="glass"] #top .styles{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+:root[data-finish="glass"] #app #rail .thread:not(.current){color:var(--ink)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root[data-finish="glass"]:not([data-solid]) #app #rail,
+  :root[data-finish="glass"]:not([data-solid]) #top{
+    background:linear-gradient(160deg,#ffffffca,#f4f6ffbc 54%,#fcfaff71 79%,#fcfaffcc);
+    -webkit-backdrop-filter:var(--filter);backdrop-filter:var(--filter)
+  }
+  :root[data-finish="glass"][data-theme="dark"]:not([data-solid]) #app #rail,
+  :root[data-finish="glass"][data-theme="dark"]:not([data-solid]) #top{
+    background:linear-gradient(155deg,#10142bdc,#191c35d6 56%,#1819349c 79%,#10142bec)
+  }
+  :root[data-finish="glass"]:not([data-solid]) #top{background:linear-gradient(112deg,#ffffffbd,#ffffffe0 50%,#ffffffbf)}
+  :root[data-finish="glass"][data-theme="dark"]:not([data-solid]) #top{background:linear-gradient(112deg,#191b31ce,#171a2dee,#191d3ac9)}
+  :root:not([data-finish="plain"]):not([data-solid]) :is(#catalog,#finishes,#drawer){
+    -webkit-backdrop-filter:var(--filter);backdrop-filter:var(--filter);
+    background:color-mix(in srgb,var(--bg) 90%,transparent);border:1px solid var(--hair)
+  }
+  :root:not([data-finish="plain"]):not([data-solid]) #drawer :is(#rail,#proof){background:none}
+}
+@media(min-width:1500px){:root:not([data-finish="plain"]){--rail:236px;--pane:340px;--inset:22px;--gap:16px}}
+@media(max-width:1260px){
+  .tools .sample{display:none}
+  :root:not([data-finish="plain"]){--inset:12px;--gap:10px;--rail:205px}
+}
+@media(max-width:1110px){#hueName{display:none}.tools{gap:2px}.tools .cut{margin:0 2px}}
+@media(max-width:980px){#play span,.crumb .wide{display:none}#play{margin-left:0}}
+@media(max-width:899px){:root:not([data-finish="plain"]) #app{column-gap:0}}
+@media(max-width:720px){
+  #top #styles{display:none}
+  :root:not([data-finish="plain"]){--inset:7px;--radius:14px}
+  :root:not([data-finish="plain"]) #top{padding:0 6px}
+  :root:not([data-finish="plain"]) #app{grid-template-rows:50px minmax(0,1fr)}
+  .tools{gap:0}#top #play,#top #settings{width:32px;padding:0}
+  #top .crumb{gap:4px}#top .crumb svg{display:none}
+  :root:not([data-finish="plain"]) .diff pre span{padding-inline:7px}
+  :root:not([data-finish="plain"]) .diff i{width:22px}
+}
+@media(max-width:370px){#top #play,#top #settings{width:27px}#top #compare{width:29px}#top .tools{gap:0}#left{width:26px}.crumb .truncate{font-size:12px}}
+@media(max-height:645px){.art svg{display:none!important}}
+
+/* No perpetual animation. Only opted-in, short responses. */
+.proofhead{position:relative}
+.proofhead button[aria-pressed="true"]{border-color:transparent}
+.proofhead:after{position:absolute;content:"";height:2px;bottom:-1px;width:60px;background:var(--action);border-radius:2px;pointer-events:none}
+.proofhead:has(#stepsBtn[aria-pressed="true"]):after{transform:translateX(80px)}
+@media(max-width:720px){.proofhead:has(#stepsBtn[aria-pressed="true"]):after{transform:translateX(72px)}}
+.sources details{border-radius:7px}
+.sources details[data-selected] .snippet{border-color:var(--link)}
+.sources details[data-selected] summary::before,.answer p button[aria-pressed="true"]{background:var(--action);color:var(--on)}
+:root[data-motion="off"] .styles::before,:root[data-theme-switch] *{transition:none!important}
+:root[data-finish="plain"] .art{margin:0}
+@media(max-width:600px){#app #rail{display:none}}
+@supports not selector(:has(*)){
+  .proofhead::after{display:none}
+  .proofhead button[aria-pressed=true]{border-color:var(--action)}
+}
+@media (prefers-reduced-motion:no-preference){
+  :root[data-motion="on"] :is(button,summary){
+    transition:background-color 110ms var(--change),color 110ms var(--change),box-shadow 110ms var(--change),transform 70ms var(--change)
+  }
+  :root[data-motion="on"] button:not(:disabled):active{transform:scale(.975)}
+  :root[data-motion="on"] .proofhead:after{transition:transform 190ms cubic-bezier(.2,.8,.3,1)}
+  :root[data-motion="on"] :is(.inputbox,.logo,.pill,.quote,.meter,.diff,.snippet,textarea,#work,#approvals,#proof){
+    transition:background-color 150ms var(--change),color 110ms var(--change),box-shadow 150ms var(--change),border-color 150ms var(--change)
+  }
+  :root[data-motion="on"] :is(#evidence,#steps,#detail,.snippet){animation:appear 150ms var(--enter)}
+  :root[data-motion="on"] dialog[open]::backdrop{animation:dim 110ms var(--change)}
+  :root[data-motion="on"] dialog[open]:not(#drawer){animation:raise 190ms var(--enter)}
+  :root[data-motion="on"] #drawer[open]{animation:enterPanel 240ms var(--enter);--edge-shift:16px}
+  :root[data-motion="on"] #drawer.left[open]{--edge-shift:-16px}
+  :root[data-motion="on"] #toast:not([hidden]){animation:notify 170ms var(--enter)}
+  :root[data-motion="on"] .answer p button:hover{transform:translateY(-1px)}
+  :root[data-motion="on"] .nav:not([aria-current="page"]):hover svg{transform:translateX(2px)}
+  :root[data-motion="on"] .nav svg{transition:transform 150ms var(--change)}
+  :root[data-motion="on"][data-demo] #app #rail .art::after{animation:glint 950ms var(--change)}
+  :root[data-motion="on"][data-demo] #play{position:relative;overflow:hidden}
+  :root[data-motion="on"][data-demo] #play::after{content:"";position:absolute;inset:auto 0 0;height:2px;transform-origin:left;background:var(--action);animation:fill-time var(--play-time) linear both}
+}
+@keyframes appear{from{opacity:0;transform:translateY(4px)}}
+@keyframes raise{from{opacity:0;transform:translateY(6px) scale(.99)}}
+@keyframes dim{from{opacity:0}}
+@keyframes enterPanel{from{opacity:0;transform:translateX(var(--edge-shift))}}
+@keyframes notify{from{opacity:0;transform:translate(-50%,6px)}}
+@keyframes glint{0%{opacity:0;transform:translateX(-85%)}40%{opacity:.8}100%{opacity:0;transform:translateX(85%)}}
+@keyframes fill-time{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  :root #app #rail,:root #app #top,:root dialog{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--tint)!important}
+}
+@media (forced-colors:active){
+  #ambient,.art,.styles:before{display:none!important}
+  button,[aria-pressed="true"],.nav[aria-current="page"],#app #rail,#work,#approvals,.inputbox{border:1px solid ButtonText!important}
+  :is([aria-pressed="true"],.nav[aria-current="page"],:focus-visible){outline:2px solid Highlight!important}
+}

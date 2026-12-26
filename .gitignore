@@ -16,6 +16,7 @@ htmlcov/
 
 # Node / Next.js
 frontend/node_modules/
+frontend/.npm-cache/
 frontend/.next/
 frontend/.next-dev/
 frontend/out/

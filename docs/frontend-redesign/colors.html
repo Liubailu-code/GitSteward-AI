@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>GitSteward · 六套工作台配色</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f4;color:#20211f;font:14px/1.52 "Segoe UI",system-ui,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,a{font:inherit;color:inherit;cursor:pointer;outline-offset:3px}button{padding:0;background:none;border:0}
+a{text-decoration:none}a:hover .out{transform:translate(2px,-2px)}button:focus-visible,a:focus-visible{outline:2px solid #286399}
+h1,h2,p{margin:0}svg{width:16px;height:16px;flex-shrink:0}
+main{width:min(1580px,100%);margin:auto;padding:30px clamp(16px,3.25vw,56px) 42px}
+header,.row,.t,.line,.foot,.caption{display:flex;align-items:center;gap:8px}
+header,.t,.line,.foot,.caption{justify-content:space-between}
+header{padding-bottom:21px;border-bottom:1px solid #d7d8d3;gap:14px;flex-wrap:wrap}
+h1{font-size:26px;letter-spacing:-.6px;line-height:1.25;font-weight:660}
+h1.row{gap:11px}.logobox{background:#242622;border-radius:9px;width:34px;height:34px;display:grid;place-items:center;color:#fff}.logobox svg{width:23px;height:23px}
+header p{font-size:13px;color:#61635e;margin-top:10px}
+header span.sep{font-weight:350;color:#9a9d97}
+.views{display:flex;padding:4px;gap:3px;background:#e9e9e5;border-radius:10px}
+.views button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 16px;font-size:13px;font-weight:550;color:#555750;border-radius:7px}
+.views button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 4px #161a1021;color:#181b17}
+.views button:hover{color:#10120f;background:#ffffff88}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 24px;padding:22px 0 28px}
+article{min-width:0;container-type:inline-size}
+.sample{display:block}
+.t{padding:0 1px 11px}
+.t h2{font-size:18px;font-weight:680;letter-spacing:-.35px}
+.index{display:grid;place-items:center;border:1px solid #cbcdc7;border-radius:6px;color:#373932;font:600 13px/1 Consolas,monospace;width:24px;height:24px}
+.out{transition:transform 120ms;color:#474a42}
+.t .kind{font-size:12px;color:#60635a;gap:9px}
+.ui{border-radius:12px;overflow:hidden;display:grid;grid-template-columns:29% 1fr;color:var(--ink);background:var(--bg);box-shadow:0 1px 3px #21201a0b,0 0 0 1px #21201a1a;transition:box-shadow 140ms}
+.sample:hover .ui{box-shadow:0 3px 12px #24231d15,0 0 0 1px #24231d3b}
+.rail{display:flex;flex-direction:column;gap:6px;padding:18px 9px 12px;background:var(--nav);color:var(--nav-muted);font-size:12px}
+.rail .brand{color:var(--nav-ink);font-weight:690;font-size:14px;letter-spacing:-.5px;gap:5px;margin:0 4px 12px}
+.brand svg{width:19px;height:19px}
+.item{gap:7px;min-height:30px;padding:4px 8px;border-radius:6px}
+.item svg{width:15px;height:15px}
+.item.chosen{color:var(--nav-link);background:var(--nav-selected);font-weight:650;box-shadow:inset 2px 0 var(--nav-link)}
+.account{margin-top:auto;gap:6px;padding:8px 4px 0;color:var(--nav-muted);font-size:12px}
+.avatar{border-radius:100%;width:23px;height:23px;color:var(--nav-link);background:var(--nav-selected);font-size:12px;display:grid;place-items:center}
+section{min-width:0;padding:16px 18px 17px}
+.crumb{font:12px/1.45 Consolas,monospace;color:var(--muted)}.crumbn{font-weight:600;color:var(--link)}
+section h3{font-size:18px;letter-spacing:-.25px;line-height:1.38;margin:11px 0 8px}
+.signal{display:flex;gap:9px;align-items:center;margin-bottom:13px;color:var(--muted);font-size:12px}
+.warn{background:var(--warnbg);color:var(--warn);border-radius:5px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:580}
+.warn svg{width:14px;height:14px}
+.code{border-radius:6px;overflow:hidden;font:12px/1.75 "Cascadia Code",Consolas,monospace;letter-spacing:-.1px;white-space:nowrap}
+.code div{padding:1px 10px;overflow:hidden;text-overflow:ellipsis}
+.code .del{color:var(--bad);background:var(--badbg)}.code .add{color:var(--ok);background:var(--okbg)}
+.foot{margin-top:15px;font-size:12px;gap:4px}
+.cta{color:var(--on);background:var(--action);display:inline-flex;align-items:center;justify-content:center;min-height:30px;font-weight:600;padding:4px 12px;border-radius:6px}
+.cta.outline{box-shadow:inset 0 0 0 1px var(--link)}
+.source{color:var(--link);font-size:12px;display:flex;align-items:center;gap:6px}.source b{background:var(--soft);padding:1px 6px;border-radius:5px;font-family:Consolas,monospace}
+.chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:13px}
+.chips button{min-width:0;display:flex;flex-direction:column;gap:4px;text-align:left;padding:0 0 2px;font:12px/1.5 Consolas,monospace;color:#53564e}
+.chips b{width:100%;border-radius:4px;height:19px;box-shadow:inset 0 0 0 1px #00000012}
+.chips button:hover b{box-shadow:inset 0 0 0 1px #0004,0 0 0 2px white,0 0 0 3px #757971}
+.caption{color:#64665f;font-size:12px;padding-top:17px;border-top:1px solid #d7d8d3;flex-wrap:wrap}
+.caption a{text-decoration:underline;text-underline-offset:3px}
+#status{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 18px;background:#23251f;color:#fff;border-radius:8px;font-size:13px;box-shadow:0 5px 25px #20231c2b;max-width:95vw;white-space:nowrap}
+@container (max-width:420px){
+  .rail{padding-inline:6px}.item{gap:4px;padding-inline:6px}.rail .brand{font-size:13px;margin-inline:2px;gap:3px}
+  section{padding-inline:13px}.code div{padding-inline:7px}.account{padding-inline:3px}.signal{gap:6px}
+  .rail .brand svg{width:16px;height:16px}.code{font-size:11.5px}.chips button{font-size:11px}
+}
+@container (max-width:350px){
+ .rail .brand{font-size:12px;letter-spacing:-.5px}.brand svg,.item svg,.avatar{display:none}
+ .rail{padding-inline:7px}.rail .item{justify-content:center}.code{font-size:11px}.code div{padding-inline:4px}
+ section{padding-inline:10px}.cta{padding-inline:7px}.source,.cta{font-size:11px}.signal{font-size:11px}
+ .t .kind{font-size:11px}.crumb{font-size:11px}.account{justify-content:center}.chips{gap:4px}
+}
+@media(max-width:1170px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:752px){#grid{grid-template-columns:1fr;gap:20px}main{max-width:570px;padding-top:20px}h1{font-size:21px}.views{width:100%}.views button{flex:1;padding-inline:6px}.logobox{width:29px;height:29px}header p{font-size:12px;line-height:1.6}.views button{font-size:12px}h1.row{gap:8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script src="palettes.js"></script>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+ <symbol id="mark" viewBox="0 0 24 24"><path d="M6 7v10a3 3 0 0 0 3 3h3M6 14c0-4 12-2 12-7M15 18h6m-3-3v6"/><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="5" r="2.5"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+ <symbol id="chat" viewBox="0 0 24 24"><path d="M6 4h12q3 0 3 3v8q0 3-3 3H9l-6 3V7q0-3 3-3M8 10h8m-8 4h5"/></symbol>
+ <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6"/></symbol>
+ <symbol id="gridicon" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+ <symbol id="risk" viewBox="0 0 24 24"><path d="M12 3l10 17H2zM12 9v4m0 3v.3"/></symbol>
+</defs></svg>
+<main>
+<header>
+ <div><h1 class="row"><span class="logobox" id="logo"></span>GitSteward <span class="sep">/</span> 工作台配色</h1>
+ <p>点击任一界面查看完整样稿。下方色块依次为导航、主背景、正文、选中底色和主按钮，点击可复制色值。</p></div>
+ <nav class="views" aria-label="明暗对照"><button data-mode="mixed">推荐搭配</button><button data-mode="light">全部浅色</button><button data-mode="dark">全部深色</button></nav>
+</header>
+<div id="grid"></div>
+<footer class="caption"><span>六套方案使用同一条模拟 PR。红绿表示代码增删，琥珀色表示阻塞。</span><a href="preview.html?palette=iris&amp;finish=glass">查看上一版蓝紫玻璃 ↗</a></footer>
+</main>
+<div id="status" role="status" hidden></div>
+<script>
+const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#'+id+'"/></svg>'
+const el=id=>document.getElementById(id)
+el('logo').innerHTML=icon('mark')
+const chips=[['nav','导航'],['bg','主背景'],['ink','正文'],['soft','选中底色'],['action','主按钮']]
+let timer
+async function copy(hex,label){
+ let ok=false
+ try{await navigator.clipboard.writeText(hex);ok=true}catch{
+  const t=document.createElement('textarea'),prev=document.activeElement
+  t.value=hex;t.style.cssText='position:fixed;opacity:0;top:0;left:0';document.body.append(t);t.select()
+  try{ok=document.execCommand('copy')}catch{}t.remove();prev?.focus({preventScroll:true})
+ }
+ el('status').hidden=false
+ el('status').textContent=ok?'已复制'+label+' '+hex:'请手动复制 '+hex
+ clearTimeout(timer);timer=setTimeout(()=>el('status').hidden=true,1900)
+}
+function draw(mode){
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.mode)))
+ el('grid').replaceChildren()
+ for(const s of colorSets.sets){
+  const tone=mode==='mixed'?s.start:mode
+  const p=colorSets.paint(s,tone)
+  const card=document.createElement('article')
+  colorSets.css(card,p)
+  const preview=document.createElement('a')
+  preview.className='sample'
+  preview.setAttribute('aria-label','打开'+s.name+(tone==='light'?'浅色':'暗色')+'工作台样稿')
+  preview.href='preview.html?palette='+s.id+'&mode='+tone+'&finish=mist'
+  preview.innerHTML='<div class="t"><h2 class="row"><span class="index">'+s.label+'</span>'+s.name+'</h2><span class="row kind">'+s.mood+'<span class="row out">'+icon('arrow')+'</span></span></div>'+
+    '<div class="ui"><div class="rail"><div class="row brand">'+icon('mark')+'GitSteward</div>'+
+    '<div class="row item chosen">'+icon('chat')+'工作台</div><div class="row item">'+icon('shield')+'审批队列</div><div class="row item">'+icon('gridicon')+'全部工具</div>'+
+    '<div class="row account"><span class="avatar">黎</span>黎明</div></div>'+
+    '<section><div class="line crumb"><span>orbit / atlas</span><span class="crumbn">PR #248</span></div>'+
+    '<h3>建议暂缓合并</h3><div class="signal"><span class="warn">'+icon('risk')+'1 个阻塞项</span><span>3 / 4 检查通过</span></div>'+
+    '<div class="code"><div class="del">− if (item &amp;&amp; valid) {</div><div class="add">+ if (item) {</div></div>'+
+    '<div class="foot"><span class="cta '+(s.id==='lime'&&tone==='light'?'outline':'')+'">查看评论草稿</span><span class="source">引用来源<b>2</b></span></div></section></div>'
+  const colors=document.createElement('div');colors.className='chips'
+  for (const [key,label] of chips){
+    const b=document.createElement('button');b.title='复制'+label+' '+p[key]
+    b.setAttribute('aria-label',s.name+' '+b.title)
+    b.innerHTML='<b style="background:'+p[key]+'"></b>'+p[key]
+    b.onclick=()=>copy(p[key],label)
+    colors.appendChild(b)
+  }
+  card.append(preview,colors); el('grid').appendChild(card)
+ }
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.mode;draw(b.dataset.mode)})
+function fromHash(){draw(['#light','#dark'].includes(location.hash)?location.hash.slice(1):'mixed')}
+window.addEventListener('hashchange',fromHash)
+fromHash()
+</script>
+</body>
+</html>

@@ -20,19 +20,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("light");
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      const preferred: Theme =
-        saved === "dark" || saved === "light"
-          ? saved
-          : window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
-      setThemeState(preferred);
-      document.documentElement.classList.toggle("dark", preferred === "dark");
-    } catch {
-      document.documentElement.classList.remove("dark");
-    }
+    setThemeState(document.documentElement.classList.contains("dark") ? "dark" : "light");
   }, []);
 
   function setTheme(next: Theme) {
@@ -41,7 +29,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
-
+      // Keep the in-memory preference when storage is restricted.
     }
   }
 

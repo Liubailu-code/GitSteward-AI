@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-hue="iris" data-finish="glass" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file: 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>GitSteward AI · 工作台与审批设计样稿</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--side:#f5f6f9;--sub:#f9fafc;--ink:#1b2030;--muted:#596477;--line:#e1e4eb;--edge:#838b9c;--hover:#ebeef3;--action:#5145b8;--on:#fff;--soft:#ebe9fc;--link:#473ba5;--focus:#6154cd;--ok:#156746;--okbg:#e4f6ee;--warn:#8a5006;--warnbg:#fff3d9;--bad:#ae3045;--badbg:#ffebee;--strong:#342d7e;--shadow:0 8px 28px #1b234510,0 2px 5px #1b234508;--rail:224px;--pane:310px}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#181a21;--side:#12141a;--sub:#1d2029;--ink:#edf0f6;--muted:#a7b0c2;--line:#323642;--edge:#768199;--hover:#292e3b;--action:#b9b2ff;--on:#19162f;--soft:#302c50;--link:#c6c0ff;--focus:#b9b2ff;--ok:#79dfb5;--okbg:#15382e;--warn:#ffcc7c;--warnbg:#422f19;--bad:#ff99a8;--badbg:#41232e;--strong:#cec9ff;--shadow:0 8px 22px #0002}
+:root[data-hue="teal"][data-theme="light"]{--action:#086762;--soft:#dcf2ee;--link:#075e5b;--focus:#08736c;--strong:#094944}
+:root[data-hue="teal"][data-theme="dark"]{--action:#71d8cf;--on:#0c2527;--soft:#143936;--link:#92e5dc;--focus:#71d8cf;--strong:#a6eae2}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 "Segoe UI",system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,select,input,textarea{color:inherit;font:inherit}
+button,select{cursor:pointer}
+button,summary{touch-action:manipulation}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:1px solid transparent;border-radius:7px;min-height:32px;padding:4px 9px;font-size:13px;font-weight:500}
+button:hover,summary:hover{background:var(--hover)}
+button:disabled{opacity:.6;cursor:default}
+button,a,summary,input,textarea,select{outline-offset:3px}
+:focus-visible{outline:2px solid var(--focus)}
+svg{width:17px;height:17px;flex:none;vertical-align:-3px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}h1{font-size:24px;line-height:1.4;letter-spacing:-.45px}h2{font-size:18px;line-height:1.5}h3{font-size:14px}
+code,pre,kbd,.mono{font-family:"Cascadia Code",Consolas,monospace;font-size:13px}
+pre{margin:0;overflow:auto}code{background:var(--side);padding:2px 4px;border-radius:4px;overflow-wrap:anywhere}
+button.primary{background:var(--action);color:var(--on);font-weight:600;min-height:36px;padding-inline:14px}
+.primary:hover{box-shadow:inset 0 0 0 99px #0001}
+.icon{width:34px;height:34px;padding:0;flex-shrink:0}
+.small,.muted{color:var(--muted)}.small{font-size:12px}.muted{font-size:13px}
+.row,.between,.meta,.actions{display:flex;align-items:center;gap:9px}
+.between{justify-content:space-between}.meta,.actions{flex-wrap:wrap}
+.fill{flex:1;min-width:0}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;background:var(--hover);font-size:12px;font-weight:500}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.okbg{background:var(--okbg)}.badbg{background:var(--badbg)}.warnbg{background:var(--warnbg)}.link{color:var(--link)}.outlined{border-color:var(--line);background:var(--bg)}
+.logo{display:inline-grid;width:30px;height:30px;place-items:center;background:var(--action);color:var(--on);border-radius:9px;flex:none}.logo svg{width:22px;height:22px}
+#app{height:100vh;height:100dvh;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:56px minmax(0,1fr)}
+#rail{grid-area:1/1/3/2;display:flex;flex-direction:column;min-height:0;overflow:auto;background:var(--side);border-right:1px solid var(--line);padding:0 12px}
+.brand{font-size:18px;font-weight:690;letter-spacing:-.6px;padding:0 7px;min-height:60px}
+.brand small{color:var(--link);font-size:12px;letter-spacing:0;vertical-align:top}
+.group{font-size:12px;font-weight:500;color:var(--muted);margin:24px 10px 7px}
+.nav{width:100%;justify-content:flex-start;min-height:36px;font-size:14px;margin:1px 0;gap:10px}
+.nav svg{color:var(--muted)}
+.nav[aria-current="page"],.nav[aria-current="page"] svg{background:var(--soft);color:var(--link);font-weight:600}
+.nav .count{min-width:20px;text-align:center;font-size:12px;font-weight:600;border-radius:5px;margin-left:auto;background:var(--warnbg);color:var(--warn)}
+#search{margin-top:12px;border-color:var(--line);background:var(--bg);font-size:13px;color:var(--muted)}
+kbd{margin-left:auto;font-size:12px}
+.thread{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:13px;min-height:34px;color:var(--muted);border-radius:6px}
+.thread svg{height:15px;width:15px}
+.current{background:var(--hover);color:var(--ink)}
+.person{border-top:1px solid var(--line);margin:24px 0 0;padding:16px 7px}
+.avatar{background:var(--soft);color:var(--link);display:inline-grid;place-items:center;border-radius:50%;width:32px;height:32px;font-weight:600}
+#role{background:transparent;border:0;font-size:12px;padding:0;max-width:126px;color:var(--muted);height:26px}
+option{background:var(--bg)}
+#top{grid-area:1/2;min-width:0;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:0 20px}
+#top .crumb{display:flex;align-items:center;gap:8px;font-weight:600}
+#top .crumb svg{color:var(--muted)}
+.tools{display:flex;align-items:center;gap:3px;color:var(--muted)}
+.tools button{font-size:12px}
+.tools .cut{height:18px;border-left:1px solid var(--line);margin:0 6px}
+#app.slim{grid-template-columns:0 minmax(0,1fr)}#app.slim #rail{display:none}
+#work,#approvals{grid-area:2/2;min-height:0;min-width:0}
+#work{display:grid;grid-template-columns:minmax(0,1fr) var(--pane)}
+#work.closed{grid-template-columns:minmax(0,1fr)}#work.closed #proof{display:none}
+#center{display:flex;min-width:0;flex-direction:column;min-height:0;overflow:auto}
+#thread{flex:1;min-height:160px;overflow:auto}
+.wrap{max-width:850px;padding:0 clamp(24px,3.3vw,56px);margin:auto;width:100%}
+#thread .wrap{padding-top:clamp(20px,3.7vh,45px);padding-bottom:21px}
+.question{padding-bottom:24px;border-bottom:1px solid var(--line)}
+.question p{font-size:15px;margin-top:8px;color:var(--muted)}
+.agent{margin:24px 0 14px;font-size:14px;gap:9px}
+.agent .logo{width:23px;height:23px;border-radius:6px}.agent .logo svg{width:17px;height:17px}
+.agent .small{margin-left:3px}
+.answer h2{font-size:20px}.answer p{font-size:15px;line-height:1.8;margin:10px 0 16px}
+.answer p button{display:inline-flex;vertical-align:2px;min-width:24px;min-height:24px;padding:0 4px;font-size:12px;font-weight:600;color:var(--link);background:var(--soft);margin:0 2px}
+.answer p button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.diff{border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--sub)}
+.diff .between{padding:9px 14px;font-size:12px;border-bottom:1px solid var(--line)}
+.diff pre{line-height:25px;padding-block:6px;white-space:pre}
+.diff pre span{display:block;padding:0 13px;min-width:max-content}
+.diff i{display:inline-block;font-style:normal;width:29px;opacity:.95}
+.footact{padding:4px 0;gap:7px}
+.footact button{padding:6px 11px}
+.footact button:first-child{background:var(--soft);color:var(--link);font-weight:600}
+.footact button:first-child:hover{box-shadow:inset 0 0 0 1px var(--link)}
+.composer{padding-top:10px;padding-bottom:22px}
+.inputbox{background:var(--bg);border:1px solid var(--edge);border-radius:13px;padding:12px 13px 10px;box-shadow:var(--shadow)}
+.inputbox:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+textarea{display:block;resize:none;background:transparent;border:0;padding:0 3px;width:100%;height:41px;font-size:15px;outline:none!important}
+textarea::placeholder{color:var(--muted)}.inputbox .pill{background:var(--side);color:var(--muted)}
+#send{min-height:32px;width:32px;padding:0;border-radius:8px}
+#proof{overflow:auto;background:var(--sub);border-left:1px solid var(--line);padding:0 22px 20px}
+.proofhead{min-height:58px;border-bottom:1px solid var(--line);display:flex;gap:20px;align-items:stretch}
+.proofhead button{border:0;border-radius:0;padding:0 2px;color:var(--muted);font-size:14px;border-bottom:2px solid transparent}
+.proofhead button[aria-pressed=true]{color:var(--ink);font-weight:600;border-color:var(--action)}
+.proofblock{padding:21px 0;border-bottom:1px solid var(--line)}.proofblock:last-child{border:0}
+.proofblock h3{margin-bottom:10px}
+.blocklink{font-size:14px;font-weight:600;line-height:1.55;padding-bottom:7px}
+.flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--muted)}
+.flow code{font-size:12px;background:var(--hover);padding:2px 6px}
+.meter{display:flex;gap:4px;margin:14px 0 10px}
+.meter i{flex:1;border-radius:3px;height:5px;background:var(--ok)}.meter i:last-child{background:var(--bad)}
+.check{min-height:31px;font-size:13px;gap:8px}.check svg{width:16px;height:16px}
+summary{cursor:pointer;border-radius:4px;font-size:13px;min-height:28px;padding:3px 0}
+details .snippet{background:var(--bg);margin:6px 0 9px;border:1px solid var(--line);border-radius:6px;padding:10px;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.sources summary{list-style:none;display:flex;align-items:center;gap:8px;padding:6px 0}
+.sources summary::before{content:attr(data-num);display:grid;place-items:center;width:23px;height:23px;background:var(--soft);color:var(--link);border-radius:5px;font-size:12px;font-weight:600}
+.sources details[open] summary{font-weight:600;color:var(--link)}
+.sources summary svg{margin-left:auto;width:14px}
+.sources details[open] svg{transform:rotate(90deg)}
+.timeline{margin:28px 6px 12px 9px;padding:0 0 0 18px;border-left:1px solid var(--line);list-style:none}
+.timeline li{margin:0 0 25px;position:relative}.timeline svg{position:absolute;left:-27px;top:3px;background:var(--sub);color:var(--ok)}
+#approvals{overflow:auto;padding:clamp(18px,3.4vw,45px);max-width:1400px;width:100%;margin:auto;height:100%}
+#approvals h1{margin-bottom:7px}
+.queue{display:grid;grid-template-columns:minmax(245px,34%) minmax(0,1fr);border-block:1px solid var(--line);margin-top:24px}
+#queueList{border-right:1px solid var(--line);padding-right:14px;padding-block:14px}
+.queueitem{width:100%;align-items:stretch;flex-direction:column;text-align:left;padding:15px 13px;gap:7px}
+.queueitem[aria-pressed=true]{background:var(--soft);box-shadow:inset 3px 0 var(--action)}
+#detail{padding:26px clamp(15px,3vw,44px) 34px;min-width:0}
+#detail h2{font-size:21px;margin:10px 0}
+dl{display:grid;grid-template-columns:95px minmax(0,1fr);gap:9px 12px;font-size:14px;margin:23px 0}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.quote{white-space:pre-wrap;margin:12px 0 19px;padding:18px;background:var(--side);border-radius:8px;font-size:15px;line-height:1.8}
+.notice{margin:12px 0 17px;border-left:3px solid currentColor;padding:10px 13px;font-size:13px}
+dialog{padding:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;max-width:94vw;width:490px;max-height:90dvh;box-shadow:0 12px 48px #10112422}
+dialog::backdrop{background:#10142566}
+dialog .actions{justify-content:flex-end;margin-top:16px}
+dialog h2{margin:0}dialog p{margin:9px 0}
+#before{width:1150px}#before img{display:block;margin:auto;max-width:100%;max-height:72dvh;object-fit:contain;border:1px solid var(--line);border-radius:6px}
+#find{width:100%;height:38px;border:1px solid var(--edge);padding:8px;border-radius:6px;background:var(--bg);margin:12px 0}
+#results{max-height:50vh;overflow:auto}
+#results .between{padding:8px 5px;width:100%;font-weight:500;font-size:14px}
+#results .between span{font-size:12px;color:var(--muted)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);max-width:92vw;background:var(--ink);color:var(--bg);box-shadow:var(--shadow);padding:11px 17px;border-radius:9px;font-size:13px;z-index:6;width:max-content}
+.mobileonly{display:none}#drawer{height:100dvh;max-height:100dvh;margin:0 0 0 auto;width:min(355px,94vw);padding:0;border-radius:0;border:0;background:var(--sub)}#drawer.left{margin:0 auto 0 0;width:min(270px,94vw)}
+#drawer #rail,#drawer #proof{height:100%;border:0}#drawer .mobileonly{display:inline-flex;margin-left:auto}
+@media(min-width:1500px){:root{--rail:240px;--pane:344px}}
+@media(max-width:1199px){#work{grid-template-columns:minmax(0,1fr)}#work #proof{display:none}:root{--rail:204px}}
+@media(max-width:899px){#app{grid-template-columns:0 minmax(0,1fr)}#app #rail{display:none}#top{padding:0 12px}}
+@media(max-width:720px){#top{gap:4px;padding:0 8px}.tools{gap:0}.wide,.tools .cut{display:none}.wrap{padding-inline:19px}#thread .wrap{padding-top:22px}.question{padding-bottom:18px}h1{font-size:21px}.agent{margin:18px 0 12px}.answer h2{font-size:18px}
+.question p,.answer p{font-size:14px}.composer{padding:8px 14px max(12px,env(safe-area-inset-bottom))}.queue{grid-template-columns:1fr}#detail{padding:18px 0}#queueList{border-right:0;border-bottom:1px solid var(--line);padding-right:0}.queueitem{padding:10px 12px;gap:2px}#top .crumb{font-size:13px}.diff pre{font-size:12px}textarea{height:36px;font-size:16px}.tools button{padding:4px 6px;height:36px}.diff .between{padding:8px 10px}.footact button{padding:6px 9px}.proofhead{gap:12px}}
+@media(max-width:370px){.tiny{display:none}.wrap{padding-inline:13px}.tools button{padding:1px;width:29px;font-size:12px;white-space:nowrap}.inputbox .small{display:none}#top .crumb{gap:4px}#compare{width:36px}.diff pre span{padding-inline:7px}.diff i{width:20px}}
+@media(max-height:520px){#center{display:block}#thread{overflow:visible}}
+</style>
+<link rel="stylesheet" href="materials.css">
+<link rel="stylesheet" href="palettes.css">
+<script src="palettes.js"></script>
+</head>
+<body>
+<div id="ambient" aria-hidden="true"></div>
+<div id="app">
+<aside id="rail" aria-label="导航">
+  <div class="row brand"><span class="logo" data-icon="mark"></span><span>GitSteward <small>AI</small></span><button class="mobileonly icon" data-close data-icon="x" aria-label="关闭导航"></button></div>
+  <button class="nav" id="search" data-icon="search">搜索工具<kbd>Ctrl K</kbd></button>
+  <div class="group">当前项目</div>
+  <nav>
+    <button class="nav" aria-current="page" id="home" data-icon="chat">协作工作台</button>
+    <button class="nav" id="review" data-icon="shield">审批队列<span class="count" id="pending">1</span></button>
+    <button class="nav" data-icon="grid" id="all">全部工具</button>
+  </nav>
+  <div class="group">最近会话</div>
+  <button class="nav thread current" id="session" data-icon="pull">PR #248 合并前审查</button>
+  <div class="thread" data-icon="chat" title="历史会话示意">排查 CI 测试超时</div>
+  <div class="thread" data-icon="chat" title="历史会话示意">本周研发周报</div>
+  <div class="thread" data-icon="chat" title="历史会话示意">索引重建进度</div>
+  <div class="art" aria-hidden="true">
+    <svg viewBox="0 0 250 228" preserveAspectRatio="xMidYMax slice" fill="none">
+      <defs>
+        <linearGradient id="silk" x1="0" y1="1" x2=".92" y2=".1">
+          <stop stop-color="var(--sky)" stop-opacity=".65"/><stop offset=".43" stop-color="var(--iris)" stop-opacity=".35"/>
+          <stop offset=".78" stop-color="var(--petal)" stop-opacity=".65"/><stop offset="1" stop-color="var(--sky)" stop-opacity=".08"/>
+        </linearGradient>
+        <linearGradient id="rim" x1="0" x2="1" y1="0" y2=".1">
+          <stop stop-color="white" stop-opacity=".05"/><stop offset=".4" stop-color="white" stop-opacity=".88"/>
+          <stop offset=".89" stop-color="white" stop-opacity=".62"/><stop offset="1" stop-color="white" stop-opacity=".08"/>
+        </linearGradient>
+        <path id="strand" d="M-30 171 C41 169 76 79 130 90 S188 149 282 75"/>
+        <path id="flare" d="M-28 67 C34 30 67 170 147 126 S215 24 277 46"/>
+      </defs>
+      <path fill="url(#silk)" d="M-30 171 C41 169 76 79 130 90 S188 149 282 75 V121 C184 203 116 128 67 167 S18 217-30 218Z"/>
+      <path fill="url(#silk)" opacity=".76" d="M-28 67 C34 30 67 170 147 126 S215 24 277 46 V109 C181 89 113 256 31 143 L-28 122Z"/>
+      <g id="filaments"></g>
+      <use href="#strand" stroke="url(#rim)" stroke-width="1.6"/>
+      <use href="#flare" stroke="url(#rim)" stroke-width="1.4"/>
+      <g stroke="var(--link)" stroke-opacity=".46" stroke-width="1.25">
+        <path d="M-9 146 C49 131 81 61 133 71 S205 119 269 49"/>
+        <path d="M70 100 C122 56 128 36 165 36 H215 Q239 36 254 18" stroke-dasharray="3 4"/>
+        <g fill="var(--bg)"><circle cx="70" cy="100" r="4.2"/><circle cx="165" cy="36" r="3.7"/><circle cx="196" cy="92" r="4.2"/></g>
+      </g>
+    </svg>
+  </div>
+  <div class="row person"><span class="avatar">黎</span><div class="fill"><div class="row"><strong>黎明</strong><span class="small">模拟身份</span></div>
+    <select id="role" aria-label="切换样稿身份"><option>Maintainer</option><option>Owner</option><option>Developer</option><option>Viewer</option></select>
+  </div></div>
+</aside>
+<header id="top">
+  <button id="left" class="icon muted" data-icon="left" aria-label="切换导航" title="切换导航"></button>
+  <div class="crumb fill"><span class="row truncate" data-icon="repo"><span class="truncate">orbit/atlas</span></span><span class="row wide" data-icon="right"><span class="muted" id="crumb">协作工作台</span></span></div>
+  <div class="tools">
+    <span class="small sample">设计样稿 · 模拟数据</span>
+    <div class="styles" id="styles" role="group" aria-label="表面材质">
+      <button data-finish="plain" aria-pressed="false">素面</button>
+      <button data-finish="mist" aria-pressed="false">柔雾</button>
+      <button data-finish="glass" aria-pressed="true">玻璃</button>
+    </div>
+    <button id="play" data-icon="play" aria-label="演示动效" title="演示动效"><span>演示动效</span></button>
+    <button id="settings" class="icon" data-icon="tune" aria-label="材质和动效设置" title="材质和动效设置"></button>
+    <span class="cut"></span>
+    <button id="compare" title="查看原版截图">原版</button>
+    <button id="palette" title="切换工作台配色" aria-label="切换工作台配色" aria-haspopup="dialog"><span id="dot" style="display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--action)"></span><span id="hueName" class="wide">配色</span></button>
+    <button class="icon" id="theme" data-icon="moon" title="切换明暗" aria-label="切换明暗"></button>
+    <button class="icon" id="right" data-icon="panel" title="切换审查依据" aria-label="切换审查依据"></button>
+  </div>
+</header>
+<main id="work">
+ <div id="center">
+  <section id="thread" aria-label="对话" tabindex="0"><div class="wrap">
+    <div class="question"><h1 tabindex="-1">PR #248 能合并吗？</h1><p>请先核对测试和变更范围。</p></div>
+    <div class="row agent"><span class="logo" data-icon="mark"></span><strong>GitSteward</strong><span class="small">已完成审查 · 4.2 秒</span></div>
+    <article class="answer">
+      <div class="meta"><h2>建议暂缓合并</h2><span class="pill warn warnbg" data-icon="alert">1 个阻塞项</span></div>
+      <p>4 项检查中有 1 项失败。<button data-src="1" aria-label="查看失败测试">1</button> 缓存命中后跳过了过期判断，调用方可能读到旧数据。<button data-src="2" aria-label="查看代码差异">2</button></p>
+      <div class="diff">
+        <div class="between"><span class="row mono" data-icon="file">src/cache.ts</span><span class="row mono"><span class="ok">+1</span><span class="bad">−1</span></span></div>
+        <pre tabindex="0" aria-label="PR 的原始代码差异"><span class="muted"><i>41</i>  const item = store.get(key)</span><span class="bad badbg"><i>42</i>− if (item &amp;&amp; item.expiresAt &gt; now) {</span><span class="ok okbg"><i>42</i>+ if (item) {</span><span class="muted"><i>43</i>    return item.value</span><span class="muted"><i>44</i>  }</span></pre>
+      </div>
+      <p>建议恢复过期时间判断，补一条刚好到期的边界用例，再跑一次测试。</p>
+      <div class="actions footact"><button id="toDraft" data-icon="note">查看评论草稿</button><button data-pane="steps" class="muted" data-icon="flow">查看执行步骤</button></div>
+    </article>
+  </div></section>
+  <div class="wrap composer">
+    <div class="inputbox"><textarea rows="1" id="question" placeholder="继续追问这次审查…" aria-label="追问样稿，不会发送"></textarea>
+      <div class="between">
+        <span class="pill" data-icon="pull">PR #248</span>
+        <div class="row"><span class="small">仅预览<span class="tiny">，不发送</span></span><button id="send" class="primary" data-icon="up" aria-label="预览发送提示"></button></div>
+      </div>
+    </div>
+  </div>
+ </div>
+ <aside id="proof" aria-label="审查依据与执行步骤">
+   <div class="proofhead"><button id="evidenceBtn" aria-pressed="true" data-pane="evidence">审查依据</button><button id="stepsBtn" aria-pressed="false" data-pane="steps">执行步骤</button><button class="mobileonly icon" data-close data-icon="x" aria-label="关闭审查依据"></button></div>
+   <div id="evidence">
+    <section class="proofblock">
+      <h3 class="row link" data-icon="pull">PR #248</h3>
+      <div class="blocklink">优化缓存读取逻辑</div>
+      <div class="small">lin 提交 · 2 个文件有变更</div>
+      <div class="flow"><code>fix/cache</code><span data-icon="arrow"></span><code>main</code></div>
+    </section>
+    <section class="proofblock">
+      <div class="between"><b>持续集成</b><span class="small">3 / 4 通过</span></div>
+      <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="between check"><span class="row"><span class="bad" data-icon="fail"></span>单元测试</span><span class="bad">失败</span></div>
+      <div class="between check"><span class="row"><span class="ok" data-icon="check"></span>类型检查</span><span class="small">通过</span></div>
+      <div class="between check"><span class="row"><span class="ok" data-icon="check"></span>代码规范</span><span class="small">通过</span></div>
+      <div class="between check"><span class="row"><span class="ok" data-icon="check"></span>构建</span><span class="small">通过</span></div>
+    </section>
+    <section class="proofblock sources"><h3>引用来源</h3>
+      <details id="src1" open><summary data-num="1">失败测试日志<span data-icon="right"></span></summary>
+        <div class="snippet mono">cache.test.ts:68<br><span class="bad">FAIL</span> expires at boundary<br>Expected undefined, got "v1"</div>
+      </details>
+      <details id="src2"><summary data-num="2">变更文件 · 第 42 行<span data-icon="right"></span></summary>
+        <div class="snippet">src/cache.ts<br>读取逻辑删去了 <code>expiresAt &gt; now</code> 判断。</div>
+      </details>
+    </section>
+   </div>
+   <div id="steps" hidden><ol class="timeline">
+     <li><span data-icon="check"></span><b>读取 PR #248</b><p class="muted">定位两个变更文件，核对目标分支。</p></li>
+     <li><span data-icon="check"></span><b>检查 CI 日志</b><p class="muted">找到一条失败用例，记录断言与返回值。</p></li>
+     <li><span data-icon="check"></span><b>比对代码差异</b><p class="muted">将测试失败和缓存读取逻辑关联。</p></li>
+     <li><span data-icon="check"></span><b>整理审查建议</b><p class="muted">分析完成，没有执行 GitHub 写入。</p></li>
+   </ol><button class="outlined" data-pane="evidence">返回审查依据</button></div>
+ </aside>
+</main>
+<main id="approvals" hidden>
+ <div class="between"><h1 tabindex="-1">审批队列</h1><button class="outlined" id="reset">重置演示</button></div>
+ <p class="muted" id="access"></p>
+ <div class="queue"><div id="queueList"></div><article id="detail"></article></div>
+ <div style="margin-top:22px" class="small" id="audit"></div>
+</main>
+</div>
+<dialog id="choices" aria-labelledby="colorTitle">
+  <div class="between"><h2 id="colorTitle">工作台配色</h2><button class="icon" data-close data-icon="x" aria-label="关闭配色选择"></button></div>
+  <p class="muted">切换整套背景、导航、文字和操作色，保留当前材质与明暗。</p>
+  <div id="colorOptions"></div>
+  <div class="between"><a href="colors.html">并排比较六套配色 ↗</a><button class="outlined" id="flipMode">切换深色</button></div>
+</dialog>
+<dialog id="finishes" aria-labelledby="finishTitle">
+  <div class="between"><h2 id="finishTitle">材质与动效</h2><button class="icon" data-close data-icon="x" aria-label="关闭设置"></button></div>
+  <p class="muted">使用同一份模拟数据对比三种层次。</p>
+  <div class="styles" role="group" aria-label="表面材质">
+    <button data-finish="plain" aria-pressed="false">素面</button>
+    <button data-finish="mist" aria-pressed="false">柔雾</button>
+    <button data-finish="glass" aria-pressed="true">玻璃</button>
+  </div>
+  <p id="finishHint" class="muted" aria-live="polite"></p>
+  <label class="between"><span><b>减少动态效果</b><br><span class="small" id="motionNote">直接更新内容，保留焦点与来源标识。</span></span><input type="checkbox" id="quiet"></label>
+  <label class="between"><span><b>降低透明度</b><br><span class="small" id="opacityNote">保留材质配色，导航与弹层改用实色。</span></span><input type="checkbox" id="solid"></label>
+  <div class="actions"><button class="primary" data-close>完成</button></div>
+</dialog>
+<dialog id="drawer" aria-label="侧栏"></dialog>
+<dialog id="before" aria-labelledby="beforetitle">
+ <div class="between"><h2 id="beforetitle">现有界面</h2><button class="icon" data-close data-icon="x" aria-label="返回样稿" autofocus></button></div>
+ <p class="muted">本地开发版，使用模拟数据。新样稿增加了示例证据，适合对照布局与层级。</p>
+ <div class="actions" style="margin:8px 0;justify-content:flex-start"><button class="outlined" data-image="before-1280">桌面</button><button class="outlined" data-image="before-390">手机</button><button class="outlined" data-image="drafts">草稿</button></div>
+ <img id="old" alt="GitSteward 当前页面的浏览器截图">
+</dialog>
+<dialog id="catalog" aria-labelledby="catTitle"><div class="between"><h2 id="catTitle">全部工具</h2><button class="icon" data-close data-icon="x" aria-label="关闭"></button></div><p class="muted">样稿可切换工作台和审批队列，其他入口仅展示规划。</p><input autofocus id="find" placeholder="查找模块或路径" aria-label="查找模块或路径"><div id="results"></div></dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle"><h2 id="confirmTitle">模拟发布评论</h2><p>目标为 <b>orbit/atlas · PR #248</b></p><div class="quote" id="preview"></div><p class="muted">这次演示只改变本页的状态，不会连接 GitHub。</p><div class="actions"><button class="outlined" data-close autofocus>返回审阅</button><button class="primary" id="finish">模拟发布到 PR #248</button></div></dialog>
+<div role="status" id="toast" hidden></div>
+<script>
+const $=id=>document.getElementById(id),root=document.documentElement
+const icons={
+ play:'M6 4l14 8-14 8z',stop:'M5 5h14v14H5z',tune:'M3 7h3m4 0h11M3 17h10m4 0h4M6 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m7 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+ mark:'M6 5v12a3 3 0 0 0 3 3h3M6 14c0-4 12-2 12-8M3.6 5a2.4 2.4 0 1 0 4.8 0 2.4 2.4 0 1 0-4.8 0M15.6 5a2.4 2.4 0 1 0 4.8 0 2.4 2.4 0 1 0-4.8 0M15 18h6m-3-3v6',
+ search:'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+ left:'M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2M9 3v18',
+ panel:'M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2M15 3v18',
+ x:'M6 6l12 12m0-12L6 18',chat:'M6 4h12q3 0 3 3v8q0 3-3 3H9l-6 3V7q0-3 3-3M8 10h8m-8 4h5',
+ shield:'M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ pull:'M5 8v8m-2-11a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0m13 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0m2-3V9q0-4-4-4h-3m3-3-3 3 3 3',
+ repo:'M6 3h14v14H6a2 2 0 0 0 0 4h2m8 0h4v-4M4 19V5a2 2 0 0 1 2-2m2 4h4m-2 11v4l2-1 2 1v-4',
+ right:'M9 5l7 7-7 7',arrow:'M4 12h16m-6-6 6 6-6 6',up:'M12 20V4m-6 6 6-6 6 6',
+ alert:'M12 3l10 17H2zM12 9v4m0 3v.3',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h4',
+ note:'M20 12v8H4V4h8m-3 8 10-10 3 3-10 10-4 1z',
+ flow:'M3 3h6v6H3zM15 15h6v6h-6zM6 9v6q0 3 3 3h6M9 6h5q4 0 4 4v1',
+ check:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12l3 3 6-6',fail:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9l6 6m0-6-6 6',
+ moon:'M20.8 14.7A9.2 9.2 0 0 1 9.3 3.2a9.2 9.2 0 1 0 11.5 11.5z',
+ sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'
+document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)))
+if(navigator.platform.includes('Mac'))document.querySelector('kbd').textContent='⌘ K'
+let timer,selected=0,done=false,active='work'
+function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2600)}
+$('theme').onclick=()=>{const dark=root.dataset.theme==='light';root.dataset.theme=dark?'dark':'light';$('theme').innerHTML=icon(dark?'sun':'moon')}
+function original(key){$('old').src='assets/'+key+'.png';document.querySelectorAll('[data-image]').forEach(b=>b.classList.toggle('link',b.dataset.image===key))}
+$('compare').onclick=()=>{original(active==='approvals'?'drafts':innerWidth<721?'before-390':'before-1280');$('before').showModal()}
+document.querySelectorAll('[data-image]').forEach(b=>b.onclick=()=>original(b.dataset.image))
+const drawer=$('drawer')
+let anchor
+function slide(id){
+ if(drawer.open)return
+ const item=$(id)
+ anchor=document.createComment('pane');item.before(anchor);drawer.append(item)
+ drawer.classList.toggle('left',id==='rail');drawer.setAttribute('aria-label',id==='rail'?'导航':'审查依据')
+ drawer.showModal()
+}
+function shut(){if(drawer.open){drawer.close();restore()}}
+function restore(){if(anchor){anchor.replaceWith(drawer.firstElementChild);anchor=null}}
+drawer.onclose=()=>{if(!drawer.open)restore()}
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog')?.close())
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d){const box=d.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)d.close()}}))
+window.addEventListener('resize',()=>{if(drawer.open&&((drawer.contains($('rail'))&&innerWidth>=900)||innerWidth>=1200))shut()})
+$('left').onclick=()=>innerWidth<900?slide('rail'):$('app').classList.toggle('slim')
+$('right').onclick=()=>innerWidth<1200?slide('proof'):$('work').classList.toggle('closed')
+function pane(name){
+ $('work').classList.remove('closed')
+ for(const id of ['evidence','steps']){$(id).hidden=id!==name;$(id+'Btn').setAttribute('aria-pressed',String(id===name))}
+ if(innerWidth<1200)slide('proof')
+ $('proof').scrollTop=0
+}
+document.querySelectorAll('[data-pane]').forEach(b=>b.onclick=()=>pane(b.dataset.pane))
+document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{
+ pane('evidence');let d=$('src'+b.dataset.src)
+ d.open=true;d.querySelector('summary').focus();d.scrollIntoView({block:'nearest'})
+})
+$('send').onclick=()=>toast('这是本地设计样稿，输入内容未发送。')
+$('question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('send').click()}}
+const actions=[
+ ['发布 PR #248 审查意见','PR #248','发布 GitHub 评论','请在读取缓存时恢复过期判断，并补充刚好到期的边界测试。检查通过后再合并。','等待确认','中风险'],
+ ['记录本周研发周报','团队周报','在系统内记录','本周完成缓存模块重构，回归测试仍需跟进。','已记录，未外发','低风险'],
+ ['为 Issue #106 添加标签','Issue #106','添加 GitHub 标签','标签为 test。此草稿已取消。','已取消','低风险']
+]
+function queue(){
+ const role=$('role').value,can=['Owner','Maintainer'].includes(role)
+ $('pending').hidden=done
+ $('access').textContent='模拟身份 · '+role+'　'+(can?'可审批和创建草稿':role==='Developer'?'可创建草稿，审批由维护者或所有者完成':'只读，可查看草稿内容')
+ $('queueList').innerHTML=actions.map(([title,target,kind,content,status],i)=>'<button aria-pressed="'+(i===selected)+'" class="queueitem" data-i="'+i+'"><span class="between small"><span class="'+(!i&&!done?'warn':i===2?'muted':'ok')+'">'+(!i&&done?'模拟完成':status)+'</span><span>'+['刚刚','昨天','周三'][i]+'</span></span><b>'+title+'</b></button>').join('')
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.i);queue();$('detail').querySelector('h2').focus()})
+ const [title,target,kind,content,status,risk]=actions[selected]
+ const pending=!selected&&!done
+ $('detail').innerHTML='<span class="pill '+(pending?'warnbg warn':selected===2?'':'okbg ok')+'">'+(!selected&&done?'模拟完成':status)+'</span><h2 tabindex="-1">'+title+'</h2><dl><dt>目标仓库</dt><dd>orbit/atlas</dd><dt>对象</dt><dd>'+target+'</dd><dt>操作</dt><dd>'+kind+'</dd><dt>风险</dt><dd>'+risk+'</dd></dl><h3>草稿内容</h3><div class="quote">'+content+'</div>'+
+ (pending?'<p class="notice warn warnbg">正式发布后，能访问该 PR 的人可以看到此评论。样稿不会写入 GitHub。</p>':!selected?'<p class="notice ok okbg">模拟流程已完成。没有发布真实评论。</p>':'')+
+ '<div class="actions"><button class="outlined" id="backWork">返回工作台</button>'+(pending&&can?'<button class="primary" id="checkDraft">复核并发布…</button>':'')+'</div>'
+ $('backWork').onclick=()=>navigate('work')
+ if($('checkDraft'))$('checkDraft').onclick=()=>{$('preview').textContent=content;$('confirm').showModal()}
+ $('audit').textContent=role==='Owner'?'审计记录 · '+(done?'已模拟确认 PR #248 评论，未写入审计系统。':'草稿已创建，等待人工确认。'):'完整审计记录仅对 Owner 开放。'
+}
+$('role').onchange=()=>{queue();if(active==='work')navigate('approvals')}
+$('finish').onclick=()=>{done=true;$('confirm').close();queue();$('detail').querySelector('h2').focus()}
+$('reset').onclick=()=>{done=false;selected=0;queue();toast('演示已重置')}
+function navigate(page){
+ shut();$('catalog').close();active=page
+ const w=page==='work'
+ $('work').hidden=!w;$('right').hidden=!w;$('approvals').hidden=w
+ $('crumb').textContent=w?'协作工作台':'审批队列'
+ $('home').setAttribute('aria-current',w?'page':'false');$('review').setAttribute('aria-current',w?'false':'page')
+ $('session').classList.toggle('current',w)
+ if(!w)queue()
+ $(page).querySelector('h1').focus({preventScroll:true})
+}
+$('home').onclick=$('session').onclick=()=>navigate('work')
+$('review').onclick=()=>navigate('approvals')
+$('toDraft').onclick=()=>{selected=0;navigate('approvals')}
+const routes=[['协作工作台','/'],['审批队列','/action-drafts'],['Issue 分诊','/issues'],['PR 审查','/pull-requests'],['CI 排障','/ci'],['项目知识','/knowledge'],['检索问答','/rag'],['代码图谱','/code-graph'],['工作流记录','/workflow-runs'],['研发周报','/reports'],['质量评测','/evals'],['仓库管理','/repos'],['团队工作区','/workspaces'],['直连调试','/chat']]
+function list(){
+ const filter=$('find').value.trim().toLowerCase()
+ $('results').innerHTML=routes.map(([label,path],i)=>!(label+path).toLowerCase().includes(filter)?'':i<2?'<button class="between link" data-page="'+(i?'approvals':'work')+'">'+label+'<span>打开样稿</span></button>':'<div class="between">'+label+'<span class="mono">'+path+'</span></div>').join('')||'没有匹配的工具'
+ document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>navigate(b.dataset.page))
+}
+function catalog(){shut();$('find').value='';list();$('catalog').showModal();$('find').focus()}
+$('all').onclick=$('search').onclick=catalog;$('find').oninput=list
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();catalog()}})
+</script>
+<script src="materials.js"></script>
+<script src="color-picker.js"></script>
+</body>
+</html>

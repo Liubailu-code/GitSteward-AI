@@ -3,6 +3,11 @@
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
+// Only the standalone build replaces this module with sandbox/api.mjs.
+export const sandbox: {
+  reset: () => void;
+  initialPR: { repoId: string; id: string; conversationId: string };
+} | undefined = undefined;
 
 const SESSION_KEY = "gitsteward.access-token";
 

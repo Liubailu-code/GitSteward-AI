@@ -16,17 +16,18 @@ export function AlertBanner({
   className?: string;
 }) {
   const styles = {
-    info: "border-sky-200/90 bg-sky-50/80 text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200",
-    success: "border-emerald-200 bg-emerald-50/80 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200",
-    warning: "border-amber-200 bg-amber-50/80 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200",
-    error: "border-rose-200 bg-rose-50/80 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+    info: "border-border bg-subtle text-foreground",
+    success: "border-success/20 bg-success-soft text-success",
+    warning: "border-warning/20 bg-warning-soft text-warning",
+    error: "border-danger/20 bg-danger-soft text-danger"
   }[tone];
   const Icon = tone === "success" ? CheckCircle2 : tone === "error" || tone === "warning" ? AlertCircle : Info;
 
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "animate__animated animate__fadeIn animate__faster flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm leading-6",
+        "[overflow-wrap:anywhere] flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm leading-6",
         styles,
         className
       )}
@@ -66,12 +67,12 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/60 px-6 py-10 text-center",
+        "flex flex-col items-center justify-center px-4 py-10 text-center",
         className
       )}
     >
       {Icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-sm">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <Icon className="h-5 w-5" />
         </div>
       )}

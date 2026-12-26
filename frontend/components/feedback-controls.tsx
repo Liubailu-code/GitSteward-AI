@@ -1,6 +1,5 @@
 "use client";
 
-
 import { Check, LoaderCircle, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -103,7 +102,7 @@ export function FeedbackControls({
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50",
             feedback?.rating === "helpful"
-              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              ? "bg-success-soft text-success"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
@@ -122,7 +121,7 @@ export function FeedbackControls({
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-50",
             feedback?.rating === "unhelpful"
-              ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+              ? "bg-danger-soft text-danger"
               : "text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
@@ -130,17 +129,17 @@ export function FeedbackControls({
         </button>
         {feedback && !panelOpen && (
           <span className="ml-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <Check className="h-3.5 w-3.5 shrink-0 text-success" />
             已记录
             {feedback.run_id && (
-              <span className="truncate font-mono text-[11px] opacity-80">trace {feedback.run_id.slice(0, 8)}</span>
+              <span className="truncate font-mono text-xs opacity-80">trace {feedback.run_id.slice(0, 8)}</span>
             )}
           </span>
         )}
       </div>
 
       {panelOpen && (
-        <div className="animate__animated animate__fadeIn animate__faster mt-2 max-w-xl rounded-xl border border-rose-200 bg-rose-50/60 p-3 dark:border-rose-900/60 dark:bg-rose-950/30">
+        <div className="gs-enter mt-2 max-w-xl rounded-xl border border-border bg-subtle p-3">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-foreground">这条回答哪里需要改进？</span>
             <button
@@ -163,7 +162,7 @@ export function FeedbackControls({
                 className={cn(
                   "rounded-lg border px-2.5 py-1 text-xs transition",
                   reason === item.value
-                    ? "border-rose-400 bg-card font-medium text-rose-700 shadow-sm dark:text-rose-300"
+                    ? "border-danger/25 bg-card font-medium text-danger shadow-sm"
                     : "border-border bg-card/80 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
                 )}
               >
@@ -172,6 +171,7 @@ export function FeedbackControls({
             ))}
           </div>
           <Textarea
+            aria-label="补充反馈说明"
             value={comment}
             maxLength={1000}
             rows={2}
@@ -180,7 +180,7 @@ export function FeedbackControls({
             className="mt-2 min-h-[64px] bg-card text-xs"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-xs text-rose-600 dark:text-rose-400">{error}</span>
+            <span role="alert" className="text-xs text-danger">{error}</span>
             <Button
               size="xs"
               variant="default"

@@ -1,0 +1,69 @@
+/* Use the same paint values for the samples and the interactive UI. */
+#choices{width:510px}
+#choices a{font-size:13px;color:var(--link);text-underline-offset:4px}
+#colorOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+#colorOptions button{flex-direction:column;align-items:stretch;gap:7px;text-align:left;padding:10px 12px;border-color:var(--line)}
+#colorOptions button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--focus);border-color:var(--focus);font-weight:700}
+#colorOptions button[aria-pressed="true"] span:first-child:after{float:right;content:"✓"}
+.chipline{display:flex;overflow:hidden;border-radius:4px;border:1px solid var(--line)}
+.chipline i{flex:1;height:20px}
+#dot{box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 20%,transparent)}
+@media(max-width:430px){#choices{padding:15px}#colorOptions button{font-size:12px;padding:8px 6px}}
+@media(max-width:1300px){#top .sample{display:none}}
+/* Ambient lighting uses local grays; isolated shadows never inherit blue/purple. */
+:root[data-palette]{
+  --lift:0 1px 3px #1313130b,0 10px 32px #13131309;
+  --hair:color-mix(in srgb,var(--bg) 75%,transparent);
+  --shadow-edge:color-mix(in srgb,var(--ink) 11%,transparent);
+  --shadow:0 6px 20px #00000009,0 1px 3px #00000008
+}
+:root[data-palette][data-theme="dark"]{--hair:#ffffff16;--lift:0 4px 20px #0002}
+:root[data-palette] #app #top{--muted:var(--top-muted)!important}
+:root[data-palette] #app #top{background:var(--bg)!important;border-color:var(--line)}
+:root[data-palette] #app #proof{background:var(--sub)}
+:root[data-palette][data-finish="mist"] #ambient{background:color-mix(in srgb,var(--side) 53%,var(--line))}
+:root[data-palette][data-finish="glass"] #ambient{
+  background:
+    radial-gradient(ellipse 60% 80% at 82% -12%,color-mix(in srgb,var(--sky) 68%,transparent),transparent 77%),
+    radial-gradient(ellipse 60% 70% at -13% 78%,var(--iris),transparent 84%),
+    radial-gradient(ellipse 60% 30% at 74% 100%,color-mix(in srgb,var(--petal) 60%,transparent),transparent),
+    var(--haze)
+}
+:root[data-palette][data-finish="glass"] #ambient:before{background:none}
+:root[data-palette][data-finish="glass"] .art svg{opacity:.56}
+:root[data-palette] #app #rail,:root[data-palette] #drawer #rail{
+  --ink:var(--nav-ink);--muted:var(--nav-muted)!important;--link:var(--nav-link);
+  --hover:color-mix(in srgb,var(--nav) 92%,var(--nav-ink));
+  --line:color-mix(in srgb,var(--nav) 87%,var(--nav-ink));--shadow-edge:var(--line);
+  --focus:var(--nav-link);background:var(--nav)!important;color:var(--ink);
+  border-color:color-mix(in srgb,var(--nav) 91%,var(--nav-ink))
+}
+:root[data-palette] #rail .nav[aria-current="page"],
+:root[data-palette] #rail .current,
+:root[data-palette] #rail .avatar{background:var(--nav-selected);color:var(--nav-link);box-shadow:none}
+:root[data-palette] #app #rail .nav[aria-current="page"]{box-shadow:inset 3px 0 var(--nav-link)}
+:root[data-palette] #rail #search{background:var(--hover);color:var(--ink);border-color:var(--line)}
+:root[data-palette] #rail option{background:var(--nav);color:var(--nav-ink)}
+:root[data-palette] #rail #role{color:var(--muted)}
+:root[data-palette] .nav .count{background:var(--nav-selected);color:var(--nav-link)}
+:root[data-palette] .logo,:root[data-palette] button.primary,:root[data-palette] .footact #toDraft{
+  background:var(--action);color:var(--on);box-shadow:none
+}
+:root[data-palette] #rail .logo{background:var(--nav-ink);color:var(--nav)}
+:root[data-palette] :is(button.primary,.footact #toDraft):hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--on) 20%,transparent)}
+:root[data-palette="lime"][data-theme="light"] :is(button.primary,.footact #toDraft,.answer p button[aria-pressed="true"]){border-color:var(--link)}
+:root[data-palette] #app .inputbox{box-shadow:var(--shadow);border-color:var(--edge)}
+:root[data-palette] #app .inputbox:focus-within{box-shadow:0 0 0 3px var(--soft);border-color:var(--focus)}
+:root[data-palette] #app .diff .between{background:var(--side)}
+:root[data-palette] .styles::before{background:var(--bg);box-shadow:0 1px 3px #0002}
+:root[data-palette][data-theme="dark"] .styles::before{background:var(--hover)}
+:root[data-palette] .styles button[aria-pressed="true"]{color:var(--ink)}
+:root[data-palette] #find::placeholder{color:var(--muted);opacity:1}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root[data-palette][data-finish="glass"]:not([data-solid]) #app #rail{
+    background:linear-gradient(155deg,color-mix(in srgb,var(--nav) 98%,transparent) 15%,color-mix(in srgb,var(--nav) 95%,transparent) 59%,color-mix(in srgb,var(--nav) 73%,transparent) 76%,color-mix(in srgb,var(--nav) 97%,transparent) 93%)!important
+  }
+  :root[data-palette][data-finish="glass"]:not([data-solid]) #app #top{
+    background:color-mix(in srgb,var(--bg) 93%,transparent)!important
+  }
+}

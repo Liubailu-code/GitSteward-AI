@@ -19,7 +19,9 @@ import {
   X
 } from "lucide-react";
 
-import { apiGet, apiPost } from "@/lib/api";
+import { FileChanges } from "./file-changes";
+import { useWorkbenchPermissions } from "./use-workbench-permissions";
+import { apiGet, apiPost, sandbox } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AlertBanner } from "@/components/ui/feedback";
@@ -88,30 +90,31 @@ export function WorkspaceControls({
         <Input
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="关键词搜索标题、正文、标签"
+          aria-label={"搜索 " + activeTab}
+          placeholder={"搜索 " + activeTab}
           className="h-9 pl-9"
         />
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         <SelectFilter value={status} onChange={onStatusChange} label="状态">
-          <option value="all">全部状态</option>
-          <option value="open">open</option>
-          <option value="closed">closed</option>
-          {activeTab === "PR" && <option value="merged">merged</option>}
-          {activeTab === "CI" && <option value="failure">failure</option>}
-          {activeTab === "CI" && <option value="success">success</option>}
+          <option value="all">状态</option>
+          {activeTab !== "CI" && <option value="open">开放</option>}
+          {activeTab !== "CI" && <option value="closed">已关闭</option>}
+          {activeTab === "Issue" && <option value="handled">已处理</option>}
+          {activeTab === "Issue" && <option value="rejected">已拒绝</option>}
+          {activeTab === "PR" && <option value="merged">已合并</option>}
+          {activeTab === "CI" && <option value="failure">失败</option>}
+          {activeTab === "CI" && <option value="success">成功</option>}
         </SelectFilter>
-        <SelectFilter value={owner} onChange={onOwnerChange} label="负责人" disabled={activeTab === "CI"}>
-          <option value="all">全部负责人</option>
-          <option value="unassigned">未分配</option>
-          {owners.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </SelectFilter>
+        {activeTab !== "CI" && (
+          <SelectFilter value={owner} onChange={onOwnerChange} label="负责人">
+            <option value="all">负责人</option>
+            <option value="unassigned">未分配</option>
+            {owners.map((item) => <option key={item} value={item}>{item}</option>)}
+          </SelectFilter>
+        )}
         <SelectFilter value={time} onChange={onTimeChange} label="时间">
-          <option value="all">全部时间</option>
+          <option value="all">时间</option>
           <option value="7d">近 7 天</option>
           <option value="30d">近 30 天</option>
         </SelectFilter>
@@ -134,13 +137,13 @@ function SelectFilter({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="relative block">
+    <label className="relative block min-w-0 flex-1">
       <span className="sr-only">{label}</span>
       <select
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 w-full appearance-none rounded-lg border border-input bg-card px-2.5 pr-7 text-xs text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-ring/20 disabled:opacity-45"
+        className="h-8 w-full min-w-0 appearance-none truncate rounded-md bg-muted/70 pl-2 pr-5 text-xs text-foreground hover:bg-accent"
       >
         {children}
       </select>
@@ -151,30 +154,29 @@ function SelectFilter({
 
 export function CategoryGroup({
   label,
-  color,
   count,
   items,
   isCollapsed,
   onToggle
 }: {
   label: string;
-  color: string;
   count: number;
   items: WorkspaceItem[];
   isCollapsed: boolean;
   onToggle: () => void;
 }) {
+  if (!count) return null;
   return (
     <section>
-      <button type="button" onClick={onToggle} className="flex h-7 w-full items-center justify-between">
-        <div className={`flex items-center gap-2 text-xs font-semibold ${color}`}>
+      <button type="button" onClick={onToggle} aria-expanded={!isCollapsed} className="flex h-9 w-full items-center justify-between rounded-md hover:bg-muted">
+        <div className="flex items-center gap-2 text-[13px] font-semibold">
           <span>{label}</span>
           <Badge variant="secondary">{count}</Badge>
         </div>
         <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition ${isCollapsed ? "-rotate-90" : ""}`} />
       </button>
       {!isCollapsed && items.length > 0 && (
-        <div className="mt-2 space-y-2">
+        <div className="divide-y divide-border">
           {items.map((item) => (
             <WorkspaceItemButton key={item.id} item={item} />
           ))}
@@ -188,16 +190,14 @@ export function WorkspaceItemButton({ item }: { item: WorkspaceItem }) {
   return (
     <button
       type="button"
+      id={"workspace-item-" + item.id}
       onClick={item.onClick}
-      className={`gs-hover-sweep w-full rounded-xl border p-3 text-left transition-all ${
-        item.selected
-          ? "border-primary/60 bg-accent/55 shadow-sm ring-1 ring-inset ring-primary/25"
-          : "border-border bg-card hover:border-primary/40 hover:bg-accent/35"
-      }`}
+      aria-pressed={item.selected}
+      className="block w-full py-3 text-left transition-colors hover:bg-accent/60 aria-pressed:bg-accent"
     >
       <div className="line-clamp-2 text-sm font-medium text-foreground">{item.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <Badge variant="outline">{item.meta}</Badge>
+        <span className={item.meta === "failure" ? "font-medium text-danger" : item.meta === "success" ? "font-medium text-success" : ""}>{item.meta}</span>
         {item.badges?.slice(0, 3).map((badge) => (
           <Badge key={badge} variant="secondary">
             {badge}
@@ -232,34 +232,32 @@ export function WorkspaceDetail({
   onAnalyzeRun?: () => void;
   onClose: () => void;
 }) {
+  const { canRun } = useWorkbenchPermissions();
   const title = issue ? `#${issue.number} ${issue.title}` : pr ? `#${pr.number} ${pr.title}` : run?.name ?? "";
-  const body = issue?.body ?? pr?.body ?? run?.logs_text ?? "暂无详情内容";
+  const body = issue?.body || pr?.body || run?.logs_text || "";
   const status = issue?.state ?? (pr?.merged_at ? "merged" : pr?.state) ?? run?.conclusion ?? run?.status ?? "";
   const owner = issue?.assignees?.join(", ") || issue?.author || pr?.author || "未分配";
   const updatedAt = issue?.updated_at ?? issue?.created_at ?? pr?.updated_at ?? pr?.created_at ?? run?.updated_at ?? run?.created_at;
 
   return (
-    <div className="animate__animated animate__fadeIn animate__faster mb-4 rounded-xl border border-primary/30 bg-card p-4 shadow-card">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">对象详情</div>
-          <h3 className="mt-1 text-sm font-semibold leading-6 text-foreground">{title}</h3>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {issue && (
-            <Button size="xs" variant="glow" onClick={onAnalyzeIssue} disabled={!onAnalyzeIssue || analyzingIssue}>
+    <div className="gs-enter mb-4 min-w-0">
+      <div className="space-y-3">
+        <h3 data-detail-heading tabIndex={-1} className="text-base font-semibold leading-6 text-foreground">{title}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          {canRun && issue && (
+            <Button size="xs" variant="default" onClick={onAnalyzeIssue} disabled={!onAnalyzeIssue || analyzingIssue}>
               <ListTodo className="h-3.5 w-3.5" />
               {analyzingIssue ? "分析中..." : "分析 Issue"}
             </Button>
           )}
-          {pr && (
-            <Button size="xs" variant="glow" onClick={onAnalyzePr} disabled={!onAnalyzePr || analyzingPr}>
+          {canRun && pr && (
+            <Button size="xs" variant="default" onClick={onAnalyzePr} disabled={!onAnalyzePr || analyzingPr}>
               <GitPullRequest className="h-3.5 w-3.5" />
               {analyzingPr ? "分析中..." : "分析 PR"}
             </Button>
           )}
-          {run && (
-            <Button size="xs" variant="glow" onClick={onAnalyzeRun} disabled={!onAnalyzeRun || analyzingRun}>
+          {canRun && run && (
+            <Button size="xs" variant="default" onClick={onAnalyzeRun} disabled={!onAnalyzeRun || analyzingRun}>
               <AlertTriangle className="h-3.5 w-3.5" />
               {analyzingRun ? "排查中..." : "排查 CI"}
             </Button>
@@ -283,32 +281,19 @@ export function WorkspaceDetail({
           ))}
         </div>
       )}
-      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/70 bg-muted/40 p-3 text-xs leading-6 text-foreground/90">
-        {body}
-      </div>
-      {pr?.files && pr.files.length > 0 && (
-        <div className="mt-3 space-y-1.5">
-          {pr.files.map((file) => (
-            <div
-              key={file.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-2.5 py-1.5 text-xs"
-            >
-              <span className="truncate font-mono text-foreground">{file.filename}</span>
-              <span className="shrink-0 font-mono">
-                <span className="text-emerald-600 dark:text-emerald-400">+{file.additions}</span>
-                <span className="ml-1.5 text-rose-500">-{file.deletions}</span>
-              </span>
-            </div>
-          ))}
-        </div>
+      {run ? (
+        <pre className="mt-4 max-h-72 overflow-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-6">{body || "没有可用日志。"}</pre>
+      ) : (
+        body && <p className="mt-4 max-h-72 overflow-y-auto whitespace-pre-wrap border-y border-border py-3 text-[13px] leading-6">{body}</p>
       )}
+      {pr && <div className="mt-4"><FileChanges files={pr.files} /></div>}
     </div>
   );
 }
 
 export function EmptyWorkspaceState({ label }: { label: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-border bg-card/60 p-6 text-center text-sm text-muted-foreground">
+    <div className="rounded-lg border border-dashed border-border bg-card/60 p-6 text-center text-sm text-muted-foreground">
       {label}
     </div>
   );
@@ -327,9 +312,10 @@ export function TeamWorkspace({
   onAddMember: () => void;
   onRemoveMember: (memberId: string) => void;
 }) {
+  const { canSync } = useWorkbenchPermissions();
   return (
     <div className="space-y-4">
-      <section className="rounded-xl border border-border bg-card p-4 shadow-card">
+      {canSync && <section className="border-b border-border pb-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-foreground">人员管理</h3>
@@ -362,28 +348,26 @@ export function TeamWorkspace({
             onChange={(event) => onDraftChange({ ...draft, techStack: event.target.value })}
             placeholder="技术栈，例如 Python, FastAPI, PostgreSQL"
           />
-          <Button variant="glow" size="sm" onClick={onAddMember} disabled={!draft.name.trim()}>
+          <Button variant="default" size="sm" onClick={onAddMember} disabled={!draft.name.trim()}>
             添加成员
           </Button>
         </div>
-      </section>
+      </section>}
 
-      <section className="rounded-xl border border-border bg-card p-4 shadow-card">
+      <section className="border-b border-border pb-4">
         <h3 className="text-sm font-semibold text-foreground">团队成员</h3>
         <div className="mt-3 space-y-2">
           {members.length === 0 && (
-            <div className="rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">还没有成员。先添加一个项目工作者。</div>
+            <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">还没有成员。先添加一个项目工作者。</div>
           )}
           {members.map((member) => (
-            <div key={member.id} className="rounded-xl border border-border/80 bg-background/60 p-3">
+            <div key={member.id} className="rounded-lg border border-border/80 bg-background/60 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-semibold text-foreground">{member.name}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">{member.role || "未配置职位"}</div>
                 </div>
-                <Button variant="outline" size="xs" onClick={() => onRemoveMember(member.id)}>
-                  移除
-                </Button>
+                {canSync && <Button variant="outline" size="xs" onClick={() => onRemoveMember(member.id)}>移除</Button>}
               </div>
               <div className="mt-2.5 space-y-1 text-xs leading-5 text-muted-foreground">
                 <div>擅长：{member.strengths || "未配置"}</div>
@@ -394,7 +378,7 @@ export function TeamWorkspace({
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-4 text-sm leading-6 text-muted-foreground shadow-card">
+      <section className="border-b border-border pb-4 text-sm leading-6 text-muted-foreground">
         <div className="font-semibold text-foreground">报告管理</div>
         <p className="mt-1.5 text-xs leading-5">可在中间对话框输入“生成本周研发周报”，或直接进入周报页面预览。</p>
         <Button asChild size="xs" variant="outline" className="mt-3">
@@ -456,6 +440,7 @@ export function MemoryHubWorkspace({
   onRemoveKnowledgeItem: (item: KnowledgeItem) => void;
   onRefreshKnowledge: () => void;
 }) {
+  const { canSync, canRun, canApprove } = useWorkbenchPermissions();
   const [activeTab, setActiveTab] = useState<"recall" | "search" | "status" | "review">("recall");
   const [recallEvents, setRecallEvents] = useState<RecallEvent[]>([]);
   const [memoryStatus, setMemoryStatus] = useState<MemoryStatus | null>(null);
@@ -593,13 +578,13 @@ export function MemoryHubWorkspace({
             </Button>
           </div>
           {loadingPanel === "recall" && (
-            <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">正在读取召回记录...</div>
+            <div className="border-b border-border pb-4 text-sm text-muted-foreground">正在读取召回记录...</div>
           )}
           {!loadingPanel && recallEvents.length === 0 && (
             <EmptyWorkspaceState label="还没有召回记录。智能体调用 search_evidence 或 RAG 搜索后会显示在这里。" />
           )}
           {recallEvents.map((event) => (
-            <div key={event.id} className="rounded-xl border border-border bg-card p-3.5 shadow-card">
+            <div key={event.id} className="border-b border-border py-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="font-mono text-xs font-medium text-primary">{event.tool_name}</div>
@@ -626,25 +611,25 @@ export function MemoryHubWorkspace({
 
       {activeTab === "search" && (
         <section className="space-y-4">
-          <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+          <div className="border-b border-border pb-4">
             <h3 className="text-sm font-semibold text-foreground">统一记忆搜索</h3>
             <div className="mt-3 flex gap-2">
               <Input
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") void runMemorySearch();
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) void runMemorySearch();
                 }}
                 placeholder="搜索 Issue、PR、CI、文档、会话记忆..."
                 className="flex-1"
               />
-              <Button variant="glow" size="sm" onClick={runMemorySearch} disabled={!searchQuery.trim() || loadingPanel === "search"}>
+              <Button variant="default" size="sm" onClick={runMemorySearch} disabled={!searchQuery.trim() || loadingPanel === "search"}>
                 搜索
               </Button>
             </div>
             <div className="mt-3 space-y-2">
               {searchResults.map((item) => (
-                <div key={`${item.source_type}-${item.source_id}-${item.title}`} className="rounded-xl bg-muted/50 p-3">
+                <div key={`${item.source_type}-${item.source_id}-${item.title}`} className="rounded-lg bg-muted/50 p-3">
                   <Badge variant="accent">{knowledgeTypeLabel(item.source_type)}</Badge>
                   <div className="mt-1.5 text-sm font-semibold text-foreground">{item.title}</div>
                   <div className="mt-1 line-clamp-3 text-xs leading-5 text-muted-foreground">{item.snippet}</div>
@@ -653,7 +638,7 @@ export function MemoryHubWorkspace({
             </div>
           </div>
 
-          <section className="rounded-xl border border-border bg-card p-4 shadow-card">
+          {canRun && <section className="border-b border-border pb-4">
             <h3 className="text-sm font-semibold text-foreground">项目记忆</h3>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">记录项目约定、架构背景和长期偏好，会写入当前项目的 RAG 文档。</p>
             <div className="mt-3.5 grid gap-2.5">
@@ -668,13 +653,13 @@ export function MemoryHubWorkspace({
                 placeholder="记忆内容，例如 登录相关 Issue 优先分给熟悉 JWT 和 FastAPI 的成员"
                 className="min-h-20 resize-none"
               />
-              <Button variant="glow" size="sm" onClick={onAddNote} disabled={!draft.title.trim() && !draft.content.trim()}>
+              <Button variant="default" size="sm" onClick={onAddNote} disabled={!draft.title.trim() && !draft.content.trim()}>
                 保存记忆
               </Button>
             </div>
-          </section>
+          </section>}
 
-          <section className="rounded-xl border border-border bg-card p-4 shadow-card">
+          <section className="border-b border-border pb-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">知识库文件</h3>
@@ -682,13 +667,13 @@ export function MemoryHubWorkspace({
               </div>
               <FileText className="h-4 w-4 text-primary" />
             </div>
-            <label className="mt-3.5 flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-primary/40 bg-accent/40 px-3 py-4 text-center transition hover:bg-accent/70">
+            {canRun && <label className="mt-3.5 flex min-h-24 focus-within:ring-2 focus-within:ring-ring cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-primary/40 bg-accent/40 px-3 py-4 text-center transition hover:bg-accent/70">
               <Upload className="h-5 w-5 text-primary" />
               <span className="mt-2 text-sm font-medium text-foreground">{uploading ? "上传并索引中..." : "上传文件到知识库"}</span>
               <span className="mt-1 text-xs text-muted-foreground">支持文本、Markdown、JSON、CSV、PDF、DOCX</span>
               <input
                 type="file"
-                className="hidden"
+                className="sr-only"
                 disabled={uploading}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -696,19 +681,17 @@ export function MemoryHubWorkspace({
                   event.currentTarget.value = "";
                 }}
               />
-            </label>
+            </label>}
             <div className="mt-3 text-xs text-muted-foreground">知识条目：{visibleKnowledgeItems.length}</div>
           </section>
 
           <div className="space-y-2">
             {notes.length === 0 && <EmptyWorkspaceState label="还没有项目记忆。" />}
             {notes.map((note) => (
-              <div key={note.id} className="rounded-xl border border-border bg-card p-3.5">
+              <div key={note.id} className="border-b border-border py-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="font-semibold text-foreground">{note.title}</div>
-                  <Button variant="outline" size="xs" onClick={() => onRemoveNote(note.id)}>
-                    移除
-                  </Button>
+                  {canSync && <Button variant="outline" size="xs" onClick={() => onRemoveNote(note.id)}>移除</Button>}
                 </div>
                 <div className="mt-2 whitespace-pre-wrap text-xs leading-6 text-muted-foreground">{note.content || "无内容"}</div>
               </div>
@@ -718,7 +701,7 @@ export function MemoryHubWorkspace({
           <div className="space-y-2">
             {visibleKnowledgeItems.length === 0 && <EmptyWorkspaceState label="还没有上传文件或生成周报。" />}
             {visibleKnowledgeItems.map((item) => (
-              <div key={`${item.source_type}-${item.id}`} className="rounded-xl border border-border bg-card p-3.5">
+              <div key={`${item.source_type}-${item.id}`} className="border-b border-border py-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="line-clamp-1 font-semibold text-foreground">{item.title}</div>
@@ -726,9 +709,7 @@ export function MemoryHubWorkspace({
                       {knowledgeTypeLabel(item.source_type)} · {item.chunk_count} 个切片
                     </div>
                   </div>
-                  <Button variant="outline" size="xs" onClick={() => onRemoveKnowledgeItem(item)}>
-                    移除
-                  </Button>
+                  {canSync && <Button variant="outline" size="xs" onClick={() => onRemoveKnowledgeItem(item)}>移除</Button>}
                 </div>
                 <div className="mt-2 line-clamp-3 text-xs leading-6 text-muted-foreground">{item.content_preview || "无内容预览"}</div>
               </div>
@@ -753,7 +734,7 @@ export function MemoryHubWorkspace({
             <MemoryStatusTile label="待确认" value={`${numberFromUnknown(memoryStatus?.candidates?.pending)} 条`} />
             <MemoryStatusTile label="向量后端" value={vectorBackend} />
           </div>
-          <div className="space-y-1 rounded-xl border border-border bg-card p-3.5 text-xs leading-5 text-muted-foreground">
+          <div className="space-y-1 border-b border-border py-3.5 text-xs leading-5 text-muted-foreground">
             <div>最后扫描：{String(memoryStatus?.index?.last_scan_at ?? "暂无")}</div>
             <div>Embedding Provider：{String(vectorEmbedding.provider ?? "未配置")}</div>
             <div>Embedding：{String(vectorEmbedding.model ?? "未配置")}</div>
@@ -776,18 +757,18 @@ export function MemoryHubWorkspace({
             <EmptyWorkspaceState label="还没有待确认知识。新的会话总结会在这里沉淀为候选项。" />
           )}
           {candidates.map((candidate) => (
-            <div key={candidate.id} className="rounded-xl border border-border bg-card p-3.5 shadow-card">
+            <div key={candidate.id} className="border-b border-border py-3.5">
               <Badge variant="accent">{memoryCandidateKindLabel(candidate.kind)}</Badge>
               <div className="mt-1.5 text-sm font-semibold text-foreground">{candidate.title}</div>
               <div className="mt-2 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{candidate.content}</div>
-              <div className="mt-3 flex gap-2">
-                <Button size="xs" variant="glow" disabled={loadingPanel === candidate.id} onClick={() => approveCandidate(candidate.id)}>
+              {canApprove && <div className="mt-3 flex gap-2">
+                <Button size="xs" variant="default" disabled={loadingPanel === candidate.id} onClick={() => approveCandidate(candidate.id)}>
                   确认入库
                 </Button>
                 <Button size="xs" variant="outline" disabled={loadingPanel === candidate.id} onClick={() => rejectCandidate(candidate.id)}>
                   拒绝
                 </Button>
-              </div>
+              </div>}
             </div>
           ))}
         </section>
@@ -798,8 +779,8 @@ export function MemoryHubWorkspace({
 
 function MemoryStatusTile({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-3 py-2.5 shadow-card">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
+    <div className="rounded-lg border border-border bg-card px-3 py-2.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
       <div className="mt-1 truncate font-semibold text-foreground" title={String(value)}>
         {value}
       </div>
@@ -828,14 +809,14 @@ export function SkillMcpWorkspace({
 
   return (
     <div className="space-y-5">
-      <section aria-label="MCP Server 验证" className="rounded-xl border border-border bg-card p-4 shadow-card">
+      <section aria-label="MCP Server 验证" className="border-b border-border pb-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Cable className="h-4 w-4 text-primary" />
               MCP Server 验证
             </div>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">执行 initialize、initialized 与 tools/list 真实握手。</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{sandbox ? "查看模拟握手和工具列表。" : "执行 initialize、initialized 与 tools/list 真实握手。"}</p>
           </div>
           <Button variant="outline" size="xs" onClick={onRefresh} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -845,20 +826,20 @@ export function SkillMcpWorkspace({
 
         {error && <AlertBanner tone="error" className="mt-3">{error}</AlertBanner>}
         {!runtime && !error && (
-          <div className="mt-3 rounded-xl border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
-            {loading ? "正在启动 stdio 子进程并执行 MCP 握手..." : "等待验证 MCP Server"}
+          <div className="mt-3 rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+            {loading ? (sandbox ? "正在读取演示记录…" : "正在启动 stdio 子进程并执行 MCP 握手...") : "等待验证 MCP Server"}
           </div>
         )}
         {runtime && (
           <>
-            <div className="mt-3.5 rounded-xl border border-border/80 bg-muted/40 p-3">
+            <div className="mt-3.5 rounded-lg border border-border/80 bg-muted/40 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold text-foreground">{runtime.server_name}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">Server v{runtime.server_version}</div>
                 </div>
                 <Badge variant="success">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
                   握手成功
                 </Badge>
               </div>
@@ -878,12 +859,12 @@ export function SkillMcpWorkspace({
                 <span className="font-semibold text-foreground">tools/list 返回结果</span>
                 <Badge variant="secondary">{runtime.tools.length} 个只读工具</Badge>
               </div>
-              <div className="mt-2 divide-y divide-border rounded-xl border border-border bg-background/60">
+              <div className="mt-2 divide-y divide-border rounded-lg border border-border bg-background/60">
                 {runtime.tools.map((tool) => (
                   <div key={tool.name} className="p-3">
                     <div className="break-all font-mono text-xs font-semibold text-primary">{tool.name}</div>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">{tool.description}</p>
-                    <div className="mt-1 text-[11px] text-muted-foreground/80">
+                    <div className="mt-1 text-xs text-muted-foreground">
                       必填参数：{tool.input_schema.required?.join("、") || "无"}
                     </div>
                   </div>
@@ -894,7 +875,7 @@ export function SkillMcpWorkspace({
         )}
       </section>
 
-      <section aria-label="Skill Registry 验证" className="rounded-xl border border-border bg-card p-4 shadow-card">
+      <section aria-label="Skill Registry 验证" className="border-b border-border pb-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <BookOpen className="h-4 w-4 text-primary" />
           Skill Registry 验证
@@ -916,11 +897,11 @@ export function SkillMcpWorkspace({
         </Select>
 
         {selectedSkill && (
-          <div className="mt-3.5 space-y-3 rounded-xl border border-border/80 bg-muted/35 p-3.5 text-xs">
+          <div className="mt-3.5 space-y-3 rounded-lg border border-border/80 bg-muted/35 p-3.5 text-xs">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-foreground">{selectedSkill.manifest.title}</div>
-                <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{selectedSkill.manifest.name}</div>
+                <div className="mt-0.5 font-mono text-xs text-muted-foreground">{selectedSkill.manifest.name}</div>
               </div>
               <Badge variant="accent">v{selectedSkill.manifest.version}</Badge>
             </div>
@@ -928,13 +909,13 @@ export function SkillMcpWorkspace({
             <dl className="grid grid-cols-2 gap-3">
               <div>
                 <dt className="text-muted-foreground">Entrypoint</dt>
-                <dd className="mt-0.5 break-all font-mono text-[11px] font-medium text-foreground">
+                <dd className="mt-0.5 break-all font-mono text-xs font-medium text-foreground">
                   {selectedSkill.manifest.entrypoint}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Safety</dt>
-                <dd className="mt-0.5 inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                <dd className="mt-0.5 inline-flex items-center gap-1 font-medium text-success">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {selectedSkill.manifest.safety_level}
                 </dd>
@@ -955,10 +936,10 @@ export function SkillMcpWorkspace({
               <ol className="mt-1.5 space-y-1.5">
                 {selectedSkill.manifest.workflow_steps.map((step, index) => (
                   <li key={step} className="flex items-start gap-2 text-muted-foreground">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card text-[10px] font-semibold text-foreground ring-1 ring-border">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card text-xs font-semibold text-foreground ring-1 ring-border">
                       {index + 1}
                     </span>
-                    <span className="break-all font-mono text-[11px] leading-5">{step}</span>
+                    <span className="break-all font-mono text-xs leading-5">{step}</span>
                   </li>
                 ))}
               </ol>
@@ -967,7 +948,7 @@ export function SkillMcpWorkspace({
               <div className="font-semibold text-foreground">绑定工具</div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {selectedSkill.manifest.tools.map((tool) => (
-                  <span key={tool} className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  <span key={tool} className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground">
                     {tool}
                   </span>
                 ))}
@@ -1013,6 +994,7 @@ export function KnowledgeGraphWorkspace({
   onFocusNode: (node: KnowledgeGraphNode) => void;
   onOpenNode: (node: KnowledgeGraphNode) => void;
 }) {
+  const { canSync } = useWorkbenchPermissions();
   const allNodes = useMemo(() => graph?.nodes ?? [], [graph?.nodes]);
   const allEdges = useMemo(() => graph?.edges ?? [], [graph?.edges]);
   const nodeByKey = useMemo(() => new Map(allNodes.map((node) => [knowledgeGraphNodeKey(node), node])), [allNodes]);
@@ -1040,7 +1022,7 @@ export function KnowledgeGraphWorkspace({
 
   return (
     <div className="space-y-3">
-      <section className="rounded-xl border border-border bg-card p-4 shadow-card">
+      <section className="border-b border-border pb-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -1053,7 +1035,7 @@ export function KnowledgeGraphWorkspace({
             <Button variant="outline" size="icon" onClick={onRefresh} disabled={loading} title="刷新图谱">
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             </Button>
-            <Button variant="outline" size="icon" onClick={onRebuild} disabled={loading} title="重建关系边">
+            <Button variant="outline" size="icon" onClick={onRebuild} disabled={!canSync || loading} aria-label="重建关系边" title={canSync ? "重建关系边" : "需要同步权限"}>
               <Database className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -1092,9 +1074,9 @@ export function KnowledgeGraphWorkspace({
                 key={type}
                 type="button"
                 onClick={() => onToggleNodeType(type)}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                className={`rounded-lg border px-2 py-1 text-xs font-medium transition ${
                   hiddenNodeTypes[type]
-                    ? "border-border bg-card text-muted-foreground/50 line-through"
+                    ? "border-border bg-card text-muted-foreground line-through"
                     : "border-primary/20 bg-accent text-accent-foreground"
                 }`}
               >
@@ -1111,9 +1093,9 @@ export function KnowledgeGraphWorkspace({
                 key={relation}
                 type="button"
                 onClick={() => onToggleRelation(relation)}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                className={`rounded-lg border px-2 py-1 text-xs font-medium transition ${
                   hiddenRelations[relation]
-                    ? "border-border bg-card text-muted-foreground/50 line-through"
+                    ? "border-border bg-card text-muted-foreground line-through"
                     : "border-border bg-muted text-foreground"
                 }`}
               >
@@ -1131,14 +1113,14 @@ export function KnowledgeGraphWorkspace({
       )}
 
       {loading && !graph && (
-        <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">正在加载项目知识图谱...</div>
+        <div className="border-b border-border pb-4 text-sm text-muted-foreground">正在加载项目知识图谱...</div>
       )}
 
-      {graph && filtered.nodes.length === 0 && <EmptyWorkspaceState label="当前搜索或过滤条件下没有匹配节点。" />}
+      {graph && graph.nodes.length > 0 && filtered.nodes.length === 0 && <EmptyWorkspaceState label="当前搜索或过滤条件下没有匹配节点。" />}
 
       {graph && filtered.nodes.length > 0 && (
-        <section className="rounded-xl border border-border bg-card p-3 shadow-card">
-          <div className="overflow-x-auto rounded-xl border border-border/60 bg-muted/40">
+        <section className="rounded-lg border border-border bg-card p-3">
+          <div className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40">
             <svg viewBox="0 0 720 420" className="h-[360px] w-full min-w-[680px]" role="img" aria-label="项目知识图谱">
               {filtered.edges.map((edge) => {
                 const from = positions.get(`${edge.from_type}:${edge.from_id}`);
@@ -1174,6 +1156,13 @@ export function KnowledgeGraphWorkspace({
                     key={knowledgeGraphNodeKey(node)}
                     role="button"
                     tabIndex={0}
+                    aria-label={node.title}
+                    aria-pressed={selected}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      onSelectNode(knowledgeGraphNodeKey(node));
+                    }}
                     onClick={() => onSelectNode(knowledgeGraphNodeKey(node))}
                     className="cursor-pointer"
                   >
@@ -1205,7 +1194,7 @@ export function KnowledgeGraphWorkspace({
           </div>
 
           {selectedNode && (
-            <div className="mt-3 rounded-xl border border-border bg-background/70 p-3.5">
+            <div className="mt-3 rounded-lg border border-border bg-background/70 p-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <Badge variant="accent">{graphNodeTypeLabel(selectedNode.type)}</Badge>
@@ -1216,7 +1205,7 @@ export function KnowledgeGraphWorkspace({
                   <Button variant="outline" size="xs" onClick={() => onFocusNode(selectedNode)}>
                     聚焦
                   </Button>
-                  <Button variant="glow" size="xs" onClick={() => onOpenNode(selectedNode)}>
+                  <Button variant="default" size="xs" onClick={() => onOpenNode(selectedNode)}>
                     打开
                   </Button>
                 </div>

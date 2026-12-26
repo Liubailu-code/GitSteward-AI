@@ -44,6 +44,7 @@ export type WorkflowRun = {
   conclusion?: string | null;
   html_url?: string | null;
   logs_text?: string | null;
+  jobs?: Array<{ name?: string; conclusion?: string; steps?: Array<{ name?: string; conclusion?: string }> }>;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -202,6 +203,9 @@ export type PRAnalysisResult = {
   executed_steps?: string[];
   merge_recommendation: "建议合入" | "修改后合入" | "暂缓" | "拒绝" | string;
   recommendation_reason?: string;
+  review_findings?: Array<{ severity: string; title: string; evidence: string; required_action: string; blocking: boolean }>;
+  affected_callers?: Record<string, unknown>[];
+  missing_tests?: Record<string, unknown>[];
   key_changes?: string[];
   risk_points?: string[];
   blocking_issues?: string[];
@@ -248,6 +252,8 @@ export type IssueAnalysisTraceItem = {
 
 export type ChatHistoryMessage = {
   id: string;
+  run_id?: string;
+  citations?: ChatResponse["citations"];
   role: "user" | "assistant";
   content: string;
   route?: string | null;
@@ -311,6 +317,8 @@ export type ChatTraceItem = {
 
 export type ChatMessage = {
   id: string;
+  runId?: string;
+  citations?: ChatResponse["citations"];
   messageId?: string;
   role: "user" | "assistant";
   content: string;
@@ -540,19 +548,19 @@ export const workspaceTabs = ["Issue", "PR", "CI", "团队", "记忆&知识库",
 export type WorkspaceTab = (typeof workspaceTabs)[number];
 
 export const issueCategoryMeta = [
-  { key: "unanswered", label: "未回复", color: "text-rose-600 dark:text-rose-400" },
-  { key: "discussing", label: "讨论中", color: "text-blue-600 dark:text-blue-400" },
-  { key: "decision", label: "待决策", color: "text-amber-600 dark:text-amber-400" },
-  { key: "accepted", label: "已处理", color: "text-emerald-600 dark:text-emerald-400" },
+  { key: "unanswered", label: "未回复", color: "text-danger" },
+  { key: "discussing", label: "讨论中", color: "text-info" },
+  { key: "decision", label: "待决策", color: "text-warning" },
+  { key: "accepted", label: "已处理", color: "text-success" },
   { key: "rejected", label: "已拒绝", color: "text-muted-foreground" },
   { key: "closed", label: "已关闭", color: "text-muted-foreground" }
 ] as const;
 
 export const prCategoryMeta = [
-  { key: "reviewing", label: "审核中", color: "text-blue-600 dark:text-blue-400" },
-  { key: "needsOwner", label: "需主审", color: "text-amber-600 dark:text-amber-400" },
-  { key: "conflict", label: "有冲突", color: "text-rose-600 dark:text-rose-400" },
-  { key: "done", label: "已完成", color: "text-emerald-600 dark:text-emerald-400" },
+  { key: "reviewing", label: "审核中", color: "text-info" },
+  { key: "needsOwner", label: "需主审", color: "text-warning" },
+  { key: "conflict", label: "有冲突", color: "text-danger" },
+  { key: "done", label: "已完成", color: "text-success" },
   { key: "rejected", label: "已拒绝", color: "text-muted-foreground" }
 ] as const;
 

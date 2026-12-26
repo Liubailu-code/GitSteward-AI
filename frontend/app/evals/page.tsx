@@ -1,6 +1,5 @@
 "use client";
 
-
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -24,8 +23,9 @@ import { Card, PageTitle } from "@/components/ui/card";
 import { AlertBanner, EmptyState } from "@/components/ui/feedback";
 import { Select } from "@/components/ui/input";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { apiGet, apiPost } from "@/lib/api";
-import type { Repository } from "@/lib/types";
+import { apiGet, apiPost, sandbox } from "@/lib/api";
+import { useRepositoryScope } from "@/components/repository-scope";
+import { useCurrentUser } from "@/components/layout/auth-controls";
 
 type MetricDetail = {
   score: number | null;
@@ -213,8 +213,19 @@ const DIAGNOSIS_LABELS: Record<string, string> = {
 };
 
 export default function EvalsPage() {
-  const [repos, setRepos] = useState<Repository[]>([]);
-  const [repoId, setRepoId] = useState("");
+  const { repoId, picker, notice } = useRepositoryScope();
+  return (
+    <div className="gs-enter space-y-5 [overflow-wrap:anywhere]">
+      <PageTitle title="RAGAS 质量评测" actions={picker()}
+        description="用固定评测集检查检索和回答质量，对照历史版本定位回归。" />
+      {notice || <EvalDashboard key={repoId} repoId={repoId} />}
+    </div>
+  );
+}
+
+function EvalDashboard({ repoId }: { repoId: string }) {
+  const readOnly = useCurrentUser()?.role === "viewer";
+  const [creating, setCreating] = useState(false);
   const [suites, setSuites] = useState<EvalSuite[]>([]);
   const [suiteId, setSuiteId] = useState("");
   const [topK, setTopK] = useState(5);
@@ -231,18 +242,12 @@ export default function EvalsPage() {
 
   const loadHistory = useCallback(async (targetRepoId?: string) => {
     const suffix = targetRepoId ? `?repo_id=${encodeURIComponent(targetRepoId)}&limit=50` : "?limit=50";
-    const items = await apiGet<EvalHistoryItem[]>(`/api/evals${suffix}`).catch(() => []);
+    const items = await apiGet<EvalHistoryItem[]>(`/api/evals${suffix}`).catch((reason) => {
+      setError(reason instanceof Error ? reason.message : "读取历史评测失败");
+      return [];
+    });
     setHistory(items);
     return items;
-  }, []);
-
-  useEffect(() => {
-    apiGet<Repository[]>("/api/repos")
-      .then((items) => {
-        setRepos(items);
-        setRepoId(items[0]?.id || "");
-      })
-      .catch(() => setRepos([]));
   }, []);
 
   useEffect(() => {
@@ -252,7 +257,10 @@ export default function EvalsPage() {
     setDraftId("");
     setComparison(null);
     Promise.all([
-      apiGet<EvalSuite[]>(`/api/evals/suites?repo_id=${encodeURIComponent(repoId)}`).catch(() => []),
+      apiGet<EvalSuite[]>(`/api/evals/suites?repo_id=${encodeURIComponent(repoId)}`).catch(reason => {
+        setError(reason instanceof Error ? reason.message : "读取评测集失败");
+        return [];
+      }),
       loadHistory(repoId)
     ]).then(([suiteItems, historyItems]) => {
       setSuites(suiteItems);
@@ -381,7 +389,8 @@ export default function EvalsPage() {
   }
 
   async function createIssueDraft() {
-    if (!result) return;
+    if (!result || creating || readOnly) return;
+    setCreating(true);
     setError("");
     setNotice("");
     try {
@@ -390,6 +399,8 @@ export default function EvalsPage() {
       setNotice(`已创建安全 Issue 草稿：${data.title}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Issue 草稿创建失败");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -410,14 +421,8 @@ export default function EvalsPage() {
   }
 
   return (
-    <div className="space-y-5 animate__animated animate__fadeIn animate__faster">
-      <PageTitle
-        eyebrow="RAGAS Quality Workbench"
-        title="ChatAgent RAGAS 质量工作台"
-        description="使用固定评测集运行真实 ChatAgent，定位检索、生成和 Judge 问题，并完成重评分与回归对比。"
-      />
-
-      <section className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <div className="space-y-5">
+      <section className="grid gap-5 lg:grid-cols-[minmax(260px,26%)_minmax(0,1fr)]">
         <Card className="self-start">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Gauge className="h-4 w-4 text-primary" />
@@ -425,17 +430,7 @@ export default function EvalsPage() {
           </div>
 
           <div className="mt-4 space-y-4">
-            <label className="block text-xs font-medium text-muted-foreground">
-              仓库知识上下文
-              <Select className="mt-1.5" value={repoId} onChange={(event) => setRepoId(event.target.value)}>
-                <option value="">请选择仓库</option>
-                {repos.map((repo) => (
-                  <option key={repo.id} value={repo.id}>
-                    {repo.full_name}
-                  </option>
-                ))}
-              </Select>
-            </label>
+            {readOnly && <AlertBanner>当前账号可查阅评测记录，运行评测需要开发者或更高权限。</AlertBanner>}
 
             <label className="block text-xs font-medium text-muted-foreground">
               评测集
@@ -457,12 +452,12 @@ export default function EvalsPage() {
                 title={selectedSuite.source === "fixed" ? "固定回归评测集" : "仅用于冒烟测试"}
               >
                 <p className="text-xs leading-5">{selectedSuite.description}</p>
-                <div className="mt-1.5 font-mono text-[11px] opacity-80">
+                <div className="mt-1.5 font-mono text-xs">
                   {selectedSuite.case_count ? `${selectedSuite.case_count} 条 Case` : "运行时自动生成"}
                   {selectedSuite.sha256 ? ` · Hash ${selectedSuite.sha256.slice(0, 12)}` : ""}
                 </div>
                 {!selectedSuite.ready && (
-                  <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  <p className="mt-1.5 text-xs font-medium text-danger">
                     缺少来源：{selectedSuite.missing_sources.join("、")}
                   </p>
                 )}
@@ -482,7 +477,7 @@ export default function EvalsPage() {
 
             <div className="space-y-2 rounded-xl border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
               {[
-                "真实 ChatAgent 与生产工具集",
+                sandbox ? "演示评测集与模拟结果" : "真实 ChatAgent 与生产工具集",
                 "隔离评测会话，不污染聊天记录",
                 "逐题证据、硬规则和工具轨迹",
                 "固定评测集版本与阈值持久化"
@@ -495,9 +490,8 @@ export default function EvalsPage() {
             </div>
 
             <Button
-              variant="glow"
               onClick={runEval}
-              disabled={loading || !repoId || !suiteId || selectedSuite?.ready === false}
+              disabled={readOnly || creating || comparing || loading || !repoId || !suiteId || selectedSuite?.ready === false}
               className="w-full"
             >
               {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
@@ -526,7 +520,7 @@ export default function EvalsPage() {
               {draftId && (
                 <>
                   {" · "}
-                  <Link href="/action-drafts" className="font-semibold underline">
+                  <Link href={`/action-drafts?repo_id=${encodeURIComponent(repoId)}&draft_id=${encodeURIComponent(draftId)}`} className="font-semibold underline">
                     打开安全草稿
                   </Link>
                 </>
@@ -549,12 +543,12 @@ export default function EvalsPage() {
               )}
 
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={rescoreEval} disabled={!rescoreAvailable || loading}>
+                <Button variant="outline" size="sm" onClick={rescoreEval} disabled={readOnly || creating || comparing || !rescoreAvailable || loading}>
                   <RefreshCcw className="h-4 w-4" />
                   仅重试异常评分
                 </Button>
-                <Button variant="outline" size="sm" onClick={createIssueDraft} disabled={loading}>
-                  <FileWarning className="h-4 w-4 text-amber-500" />
+                <Button variant="outline" size="sm" onClick={createIssueDraft} disabled={readOnly || creating || loading}>
+                  <FileWarning className="h-4 w-4 text-warning" />
                   生成修复 Issue 草稿
                 </Button>
               </div>
@@ -611,6 +605,8 @@ export default function EvalsPage() {
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Select
               className="flex-1"
+              aria-label="选择基线运行"
+              disabled={comparing}
               value={baselineId}
               onChange={(event) => {
                 setBaselineId(event.target.value);
@@ -624,7 +620,7 @@ export default function EvalsPage() {
                 </option>
               ))}
             </Select>
-            <Button variant="default" onClick={compareRuns} disabled={!baselineId || comparing}>
+            <Button variant="default" onClick={compareRuns} disabled={loading || !baselineId || comparing}>
               {comparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <GitCompareArrows className="h-4 w-4" />}
               生成对比
             </Button>
@@ -662,8 +658,12 @@ export default function EvalsPage() {
                 return (
                   <tr
                     key={item.eval_id}
-                    className="cursor-pointer border-b border-border/60 transition hover:bg-muted/50"
+                    aria-selected={result?.eval_id === item.eval_id}
+                    className="cursor-pointer border-b transition-colors hover:bg-muted/50 aria-selected:bg-accent"
                     onClick={() => {
+                      if (creating || comparing || (loading && !activeEvalId)) return;
+                      setActiveEvalId("");
+                      setLoading(false);
                       setResult({ eval_id: item.eval_id, status: item.status, result: item.result });
                       setComparison(null);
                       setBaselineId("");
@@ -675,7 +675,7 @@ export default function EvalsPage() {
                       }
                     }}
                   >
-                    <td className="py-3 font-medium text-foreground">{item.name}</td>
+                    <td className="py-3 font-medium text-foreground"><button type="button" className="text-left hover:underline" disabled={creating || comparing || (loading && !activeEvalId)}>{item.name}</button></td>
                     <td className="py-3 text-muted-foreground">{item.result.evaluation_set?.label || "旧版/未记录"}</td>
                     <td className="py-3 text-muted-foreground">{item.created_at ? new Date(item.created_at).toLocaleString("zh-CN") : "-"}</td>
                     <Score value={metrics.context_precision} />
@@ -742,7 +742,7 @@ function DiagnosticOverview({ result }: { result: EvalResult }) {
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">当前逐题报告没有发现门禁问题，可以进入回归对比。</p>
+        <p className="mt-2 text-sm text-success">当前逐题报告没有发现门禁问题，可以进入回归对比。</p>
       )}
       <p className="mt-3 text-xs leading-5 text-muted-foreground">
         {result.evaluation_complete
@@ -771,7 +771,7 @@ function CaseDiagnostics({ cases }: { cases: RagCaseResult[] }) {
             <details
               key={item.id}
               className={`group rounded-xl border bg-background/70 ${
-                passed ? "border-emerald-200 dark:border-emerald-900/60" : "border-rose-200 dark:border-rose-900/60"
+                passed ? "border-success/25" : "border-danger/25"
               }`}
               open={!passed}
             >
@@ -803,10 +803,10 @@ function CaseDiagnostics({ cases }: { cases: RagCaseResult[] }) {
                       key={`${diagnosis.category}-${index}`}
                       className={`rounded-xl border p-3 ${
                         diagnosis.severity === "passed"
-                          ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+                          ? "border-success/25 bg-success-soft"
                           : diagnosis.severity === "error"
-                            ? "border-amber-200 bg-amber-50/50 dark:border-amber-900/60 dark:bg-amber-950/30"
-                            : "border-amber-200 bg-amber-50/50 dark:border-amber-900/60 dark:bg-amber-950/30"
+                            ? "border-warning/25 bg-warning-soft"
+                            : "border-warning/25 bg-warning-soft"
                       }`}
                     >
                       <div className="text-sm font-semibold text-foreground">{diagnosis.title}</div>
@@ -856,7 +856,7 @@ function CaseDiagnostics({ cases }: { cases: RagCaseResult[] }) {
                             <Badge variant={tool.status === "error" ? "destructive" : "success"}>{tool.status || "-"}</Badge>
                           </div>
                           {tool.arguments && (
-                            <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-[#0d1117] p-2 font-mono text-xs text-slate-100">
+                            <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap rounded-lg border border-border bg-subtle p-2 font-mono text-xs text-foreground">
                               {JSON.stringify(tool.arguments, null, 2)}
                             </pre>
                           )}
@@ -875,7 +875,7 @@ function CaseDiagnostics({ cases }: { cases: RagCaseResult[] }) {
                     {item.retrieved_contexts.map((context, index) => (
                       <pre
                         key={index}
-                        className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-slate-800 bg-[#0d1117] p-3 font-mono text-xs leading-5 text-slate-100"
+                        className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-subtle p-3 font-mono text-xs leading-5 text-foreground"
                       >
                         [{index + 1}] {context}
                       </pre>
@@ -912,9 +912,9 @@ function HardRulePanel({ hard }: { hard: HardRules }) {
           </Badge>
         ))}
       </div>
-      {!!hard.missing_phrases?.length && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">缺少关键事实：{hard.missing_phrases.join("、")}</p>}
-      {!!hard.forbidden_phrases?.length && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">包含禁用事实：{hard.forbidden_phrases.join("、")}</p>}
-      {!!hard.missing_tools?.length && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">缺少工具：{hard.missing_tools.join("、")}</p>}
+      {!!hard.missing_phrases?.length && <p className="mt-2 text-xs text-danger">缺少关键事实：{hard.missing_phrases.join("、")}</p>}
+      {!!hard.forbidden_phrases?.length && <p className="mt-1 text-xs text-danger">包含禁用事实：{hard.forbidden_phrases.join("、")}</p>}
+      {!!hard.missing_tools?.length && <p className="mt-1 text-xs text-danger">缺少工具：{hard.missing_tools.join("、")}</p>}
     </div>
   );
 }
@@ -925,9 +925,9 @@ function ComparisonPanel({ comparison }: { comparison: EvalComparison }) {
       className={`mt-4 rounded-xl border p-4 ${
         comparison.comparable
           ? comparison.release_gate_passed
-            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/25"
-            : "border-amber-200 bg-amber-50/40 dark:border-amber-900/60 dark:bg-amber-950/25"
-          : "border-rose-200 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/25"
+            ? "border-success/25 bg-success-soft"
+            : "border-warning/25 bg-warning-soft"
+          : "border-danger/25 bg-danger-soft"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -937,7 +937,7 @@ function ComparisonPanel({ comparison }: { comparison: EvalComparison }) {
         </Badge>
       </div>
       {!!comparison.incompatibility_reasons.length && (
-        <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{comparison.incompatibility_reasons.join("；")}</p>
+        <p className="mt-2 text-sm text-danger">{comparison.incompatibility_reasons.join("；")}</p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         <Badge variant="success">改善 {comparison.improved_cases} 条</Badge>
@@ -961,7 +961,7 @@ function ComparisonPanel({ comparison }: { comparison: EvalComparison }) {
                 <td className="py-2 font-mono">{formatMetric(item.name, item.candidate)}</td>
                 <td
                   className={`py-2 font-mono font-semibold ${
-                    item.delta > 0 ? "text-emerald-600 dark:text-emerald-400" : item.delta < 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"
+                    item.delta > 0 ? "text-success" : item.delta < 0 ? "text-danger" : "text-muted-foreground"
                   }`}
                 >
                   {item.delta > 0 ? "+" : ""}
@@ -992,25 +992,25 @@ function ProgressPanel({ progress, runMode }: { progress?: EvalResult["progress"
 
   return (
     <div className="flex min-h-72 items-center justify-center py-8">
-      <div className="gs-gradient-border w-full max-w-xl rounded-2xl p-6 shadow-card">
+      <div className="border bg-subtle w-full max-w-xl rounded-2xl p-6 shadow-card">
         <div className="flex items-start gap-3">
           <LoaderCircle className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-primary" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold text-foreground">
-              {runMode === "rescore" ? "正在复用现场重试 Judge 指标" : "真实 ChatAgent 正在后台评测"}
+              {sandbox ? "正在加载演示评测" : runMode === "rescore" ? "正在复用现场重试 Judge 指标" : "真实 ChatAgent 正在后台评测"}
             </div>
             <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{progress?.message || "后台任务正在启动。"}</p>
           </div>
         </div>
         <ProgressBar value={percent} className="mt-5" />
-        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
           <span>{total > 0 ? `已完成 ${completed}/${total}` : "正在准备"}</span>
           <span>
             阶段持续 {stageSeconds} 秒 · 更新于 {updated}
           </span>
         </div>
         <div className="mt-4 rounded-xl border border-border bg-muted/50 p-3 text-xs leading-5 text-muted-foreground">
-          {runMode === "rescore"
+          {sandbox ? "仅展示示例评测结果，不调用外部模型。" : runMode === "rescore"
             ? "本任务不会重新调用 ChatAgent，原问题、答案、证据和工具轨迹保持不变。"
             : "单条用例包含真实 ChatAgent 工具调用和 RAGAS Judge 评分。任务在后台运行，可以刷新或离开页面。"}
         </div>
@@ -1029,8 +1029,8 @@ function MetricCard({ label, description, detail }: { label: string; description
         unavailable
           ? "border-border bg-muted/40"
           : ok
-            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/25"
-            : "border-rose-200 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/25"
+            ? "border-success/25 bg-success-soft"
+            : "border-danger/25 bg-danger-soft"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -1038,16 +1038,16 @@ function MetricCard({ label, description, detail }: { label: string; description
         {unavailable ? (
           <AlertTriangle className="h-4 w-4 text-muted-foreground" />
         ) : ok ? (
-          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 className="h-4 w-4 text-success" />
         ) : (
-          <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+          <AlertTriangle className="h-4 w-4 text-danger" />
         )}
       </div>
       <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
         {unavailable ? "—" : `${Math.round(score * 100)}%`}
       </div>
-      <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{description}</div>
-      <div className="mt-2 font-mono text-[11px] text-muted-foreground">
+      <div className="mt-1 text-xs leading-4 text-muted-foreground">{description}</div>
+      <div className="mt-2 font-mono text-xs text-muted-foreground">
         门槛 ≥ {Math.round((detail?.threshold || 0) * 100)}% · {detail?.scored_cases || 0} 条
       </div>
     </div>
@@ -1065,7 +1065,7 @@ function TextPanel({ title, content }: { title: string; content: string }) {
 
 function ScoreChip({ label, value }: { label: string; value?: number }) {
   return (
-    <Badge variant="outline" className="font-mono text-[10px]">
+    <Badge variant="outline" className="font-mono text-xs">
       {label} {typeof value === "number" ? `${Math.round(value * 100)}%` : "—"}
     </Badge>
   );

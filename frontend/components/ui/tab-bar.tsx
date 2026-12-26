@@ -1,6 +1,6 @@
 "use client";
 
-import * as RadixTabs from "@radix-ui/react-tabs";
+
 import { cn } from "@/lib/utils";
 
 export type TabItem<T extends string = string> = {
@@ -15,6 +15,7 @@ export function TabBar<T extends string>({
   onValueChange,
   items,
   variant = "segmented",
+  ariaLabel = "切换视图",
   className
 }: {
   value: T;
@@ -22,52 +23,48 @@ export function TabBar<T extends string>({
   items: readonly TabItem<T>[];
   variant?: "segmented" | "pills";
   className?: string;
+  ariaLabel?: string;
 }) {
   const isPills = variant === "pills";
 
   return (
-    <RadixTabs.Root value={value} onValueChange={(next) => onValueChange(next as T)}>
-      <RadixTabs.List
-        className={cn(
-          isPills
-            ? "flex w-full flex-wrap items-center gap-1.5"
-            : "inline-flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-border/80 bg-muted/65 p-1",
-          className
-        )}
-      >
-        {items.map((item) => {
-          const Icon = item.icon;
-          return (
-            <RadixTabs.Trigger
-              key={item.value}
-              value={item.value}
-              className={cn(
-                "group relative inline-flex shrink-0 items-center gap-1.5 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isPills
-                  ? "rounded-full border border-border/80 bg-background/85 px-2.5 py-1.5 text-muted-foreground hover:border-primary/35 hover:bg-accent/70 hover:text-accent-foreground focus-visible:ring-offset-1 focus-visible:ring-offset-background data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground data-[state=active]:shadow-glow data-[state=active]:ring-1 data-[state=active]:ring-inset data-[state=active]:ring-white/20"
-                  : "rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-background/60 hover:text-foreground data-[state=active]:bg-primary data-[state=active]:font-semibold data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
-              )}
-            >
-              {Icon && (
-                <Icon className="h-3.5 w-3.5 shrink-0 opacity-75 transition-opacity group-hover:opacity-100 group-data-[state=active]:opacity-100" />
-              )}
-              <span>{item.label}</span>
-              {typeof item.count === "number" && (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums transition-colors",
-                    isPills
-                      ? "bg-muted text-muted-foreground group-hover:bg-background/80 group-data-[state=active]:bg-primary-foreground/20 group-data-[state=active]:text-primary-foreground"
-                      : "bg-background/80 text-muted-foreground group-data-[state=active]:bg-primary-foreground/20 group-data-[state=active]:text-primary-foreground"
-                  )}
-                >
-                  {item.count}
-                </span>
-              )}
-            </RadixTabs.Trigger>
-          );
-        })}
-      </RadixTabs.List>
-    </RadixTabs.Root>
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-1",
+        isPills ? "flex-wrap" : "overflow-x-auto rounded-lg bg-muted p-1",
+        className
+      )}
+    >
+      {items.map(({ value: id, icon: Icon, label, count }, index) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === value}
+          onClick={() => onValueChange(id)}
+          onKeyDown={(event) => {
+            const last = items.length - 1;
+            const next = { ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1,
+              Home: 0, End: last }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            const buttons = event.currentTarget.parentElement?.querySelectorAll("button");
+            buttons?.[next]?.focus();
+            onValueChange(items[next].value);
+          }}
+          className={cn(
+            "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px]",
+            value === id
+              ? isPills ? "bg-primary text-primary-foreground" : "bg-card font-semibold text-foreground shadow-sm"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          )}
+        >
+          {Icon && <Icon className="h-3.5 w-3.5" />}
+          {label}
+          {typeof count === "number" && <span className="tabular-nums">{count}</span>}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -9,20 +9,13 @@ export function ProgressBar({
   tone?: "primary" | "success" | "warning" | "danger";
   className?: string;
 }) {
-  const clamped = Math.max(0, Math.min(100, value));
-  const fillClass =
-    tone === "success"
-      ? "bg-emerald-500"
-      : tone === "warning"
-        ? "bg-amber-500"
-        : tone === "danger"
-          ? "bg-rose-500"
-          : "bg-primary";
+  const clamped = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  const fillClass = { primary: "bg-primary", success: "bg-success", warning: "bg-warning", danger: "bg-danger" }[tone];
   return (
-    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}>
+    <div role="progressbar" aria-label="进度" aria-valuenow={clamped} className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}>
       <div
-        className={cn("h-full rounded-full transition-all duration-500 ease-out", fillClass)}
-        style={{ width: `${clamped}%` }}
+        className={cn("h-full rounded-full transition-transform duration-200 origin-left ease-out", fillClass)}
+        style={{ transform: `scaleX(${clamped / 100})` }}
       />
     </div>
   );
